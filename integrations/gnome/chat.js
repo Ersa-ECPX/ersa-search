@@ -61,7 +61,7 @@ export class Chat {
         this.history = [];
         this.stops = {};
         this.path = path;
-        const mark = Gio.icon_new_for_string(`${path}/icons/ersa-mark.svg`);
+        const mark = Gio.icon_new_for_string(`${path}/icons/ersa-assistant.svg`);
         this.button = new St.Button({style_class: 'ersa-chat-button', can_focus: true,
             accessible_name: 'Chat with Ersa', y_align: Clutter.ActorAlign.CENTER,
             child: new St.Icon({gicon: mark, icon_size: 20})});
