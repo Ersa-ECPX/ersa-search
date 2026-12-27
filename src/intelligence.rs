@@ -1,5 +1,7 @@
 //! Ersa Intelligence runs the local model on demand. The launcher owns all desktop actions.
 use serde_json::{Value, json};
+use std::collections::BTreeSet;
+use std::sync::Mutex;
 use std::{
     io::{Read, Write},
     path::PathBuf,
@@ -202,7 +204,7 @@ impl Server {
     /// A chat completion from whichever engine is chosen.
     fn chat(&self, body: Value, job: &Job) -> Result<Value, String> {
         if !crate::settings::chatgpt() {
-            return self.request("/v1/chat/completions?autoload=true", Some(body), Some(job));
+            return self.local_chat(body, job);
         }
         let messages = body["messages"].as_array().cloned().unwrap_or_default();
         // Only the chat may act; text that is being worked on must not.
@@ -224,6 +226,89 @@ impl Server {
         Ok(
             json!({"choices": [{"finish_reason": "stop", "message": {"content": text.trim()}}], "sources": answer.sources}),
         )
+    }
+
+    /// The local server, which in the chat may also pick one of the tools.
+    fn local_chat(&self, mut body: Value, job: &Job) -> Result<Value, String> {
+        // A widget's blocks are too much for a small model to get right as
+        // arguments; "make a widget" is designed separately.
+        let tools: Vec<_> = crate::tools::list()
+            .into_iter()
+            .filter(|(name, ..)| *name != "add_widget" && !job.chat.is_empty())
+            .collect();
+        // Whether to act is decided from the latest message alone. Shown the
+        // conversation, a small model says "Muted." again instead of muting,
+        // or repeats that it cannot.
+        let conversation = body["messages"].clone();
+        let earlier = conversation.as_array().map_or(0, Vec::len) > 2;
+        if !tools.is_empty() {
+            if earlier {
+                let turns = conversation.as_array().map_or(&[][..], Vec::as_slice);
+                let mut asked = turns
+                    .iter()
+                    .rev()
+                    .filter(|turn| turn["role"] == "user")
+                    .filter_map(|turn| turn["content"].as_str());
+                let said = asked.next().unwrap_or_default();
+                // "Turn it off" needs to know what was asked for before.
+                let said = match asked.find(|before| !refers_back(before)) {
+                    Some(before) if refers_back(said) => {
+                        format!("Earlier I said \"{before}\". Now: {said}")
+                    }
+                    _ => said.to_owned(),
+                };
+                body["messages"] = json!([turns[0], {"role": "user", "content": said}]);
+            }
+            body["tools"] = tools
+                .iter()
+                .map(|(name, description, schema)| {
+                    json!({"type": "function", "function":
+                        {"name": name, "description": description, "parameters": schema}})
+                })
+                .collect();
+        }
+        let mut response = self.request(
+            "/v1/chat/completions?autoload=true",
+            Some(body.clone()),
+            Some(job),
+        )?;
+        let message = &mut response["choices"][0]["message"];
+        // What the tools report is the answer: it is never left to the model
+        // to say whether something was done.
+        let done: Vec<String> = message["tool_calls"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .take(3)
+            .filter_map(|call| {
+                let name = call["function"]["name"].as_str()?;
+                if !tools.iter().any(|(tool, ..)| *tool == name) || job.result.is_closed() {
+                    return None;
+                }
+                let arguments = call["function"]["arguments"].as_str().unwrap_or("{}");
+                let arguments = serde_json::from_str(arguments).unwrap_or_default();
+                Some(crate::tools::call(name, &arguments).unwrap_or_else(|error| error))
+            })
+            .collect();
+        if !done.is_empty() {
+            let done = done.join(" ");
+            remember_report(&done);
+            message["content"] = done.into();
+        } else if earlier && !tools.is_empty() {
+            // Nothing to do, so it is talk, and talk needs what came before.
+            body["messages"] = without_reports(&conversation);
+            if let Some(system) = body["messages"][0]["content"].as_str() {
+                let system = format!(
+                    "{system}\nNothing was changed for this message, so do not say that it was or will be."
+                );
+                body["messages"][0]["content"] = system.into();
+            }
+            if let Some(body) = body.as_object_mut() {
+                body.remove("tools");
+            }
+            return self.request("/v1/chat/completions?autoload=true", Some(body), Some(job));
+        }
+        Ok(response)
     }
 
     fn converse(&self, job: &Job) -> Result<Reply, String> {
@@ -441,9 +526,9 @@ impl Server {
         if let Some((_, said)) = job.chat.last() {
             // "Volume up" needs no model, and works with either.
             if let Some((tool, arguments)) = crate::tools::direct(said) {
-                return Ok(Reply::Answer(
-                    crate::tools::call(tool, &arguments).unwrap_or_else(|error| error),
-                ));
+                let done = crate::tools::call(tool, &arguments).unwrap_or_else(|error| error);
+                remember_report(&done);
+                return Ok(Reply::Answer(done));
             }
             return self.converse(job);
         }
@@ -720,6 +805,40 @@ impl Intelligence {
             .await
             .map_err(|_| "Intelligence stopped.".to_owned())?
     }
+}
+
+fn refers_back(said: &str) -> bool {
+    said.to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .any(|word| ["it", "that", "them", "again", "back", "undo"].contains(&word))
+}
+
+/// What the tools have reported in this run of the service.
+static REPORTS: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+
+fn remember_report(report: &str) {
+    if let Ok(mut reports) = REPORTS.lock() {
+        reports.insert(report.to_owned());
+    }
+}
+
+/// The conversation without the requests that were acted on: a small model
+/// given "Muted." to read says it again, having done nothing.
+fn without_reports(conversation: &Value) -> Value {
+    let reports = REPORTS.lock().map(|r| r.clone()).unwrap_or_default();
+    let mut kept: Vec<Value> = Vec::new();
+    for turn in conversation.as_array().into_iter().flatten() {
+        let reported = turn["role"] == "assistant"
+            && turn["content"]
+                .as_str()
+                .is_some_and(|c| reports.contains(c));
+        if reported {
+            kept.pop();
+        } else {
+            kept.push(turn.clone());
+        }
+    }
+    kept.into()
 }
 
 fn validate_selection(text: &str) -> Result<(), String> {

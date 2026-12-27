@@ -223,9 +223,10 @@ forgets it. Press an answer to copy it.
 ## Tools and MCP
 
 The chat can set volume and brightness, control media, open apps, switch Do Not
-Disturb and dark style, and add widgets. Plain commands such as "volume up" work
-with either model; freer requests need ChatGPT. Nothing can run a command or
-touch a file.
+Disturb, dark style, night light, power mode, Wi-Fi and Bluetooth, lock the
+screen, and add widgets. Both the local model and ChatGPT can use these; with the
+local model, widgets are asked for as "make a widget for ...". Nothing can run a
+command or touch a file.
 
 Other apps can use the same tools through MCP, with `ersa-search --mcp` as a
 stdio server:

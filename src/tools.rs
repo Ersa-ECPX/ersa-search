@@ -52,6 +52,26 @@ pub fn list() -> Vec<(&'static str, &'static str, Value)> {
             switch(),
         ),
         (
+            "set_power_mode",
+            "Change the performance or power mode.",
+            object(
+                json!({"mode": {"type": "string", "enum": ["performance", "balanced", "power-saver"]}}),
+                &["mode"],
+            ),
+        ),
+        (
+            "set_night_light",
+            "Turn night light, the warmer screen colours, on or off.",
+            switch(),
+        ),
+        ("set_wifi", "Turn Wi-Fi on or off.", switch()),
+        ("set_bluetooth", "Turn Bluetooth on or off.", switch()),
+        (
+            "lock_screen",
+            "Lock the screen now.",
+            object(json!({}), &[]),
+        ),
+        (
             "add_widget",
             "Add a widget to the desktop. Each block is an object with exactly one key: figure (a big number or time), text, caption (small), list (up to 5 strings) or progress (\"year\" or \"day\"). Live values go in braces: {time} {weekday} {date} {yyyy} {year} {day} {battery} {phone} {time:Asia/Tokyo} {days:2027-02-14} {until:2027-02-14}. A widget cannot fetch data.",
             object(
@@ -72,10 +92,11 @@ fn run(program: &str, arguments: &[&str]) -> Result<(), String> {
 
 // "40%" to set, "5%+" or "5%-" to move.
 fn amount(arguments: &Value) -> Result<String, String> {
-    if let Some(percent) = arguments["percent"].as_i64() {
+    // A small model may send both, and then the step is what was asked for.
+    let Some(change) = arguments["change"].as_i64().filter(|change| *change != 0) else {
+        let percent = arguments["percent"].as_i64().ok_or("Say how much.")?;
         return Ok(format!("{}%", percent.clamp(0, 100)));
-    }
-    let change = arguments["change"].as_i64().ok_or("Say how much.")?;
+    };
     Ok(format!(
         "{}%{}",
         change.clamp(-100, 100).abs(),
@@ -274,6 +295,79 @@ pub fn call(name: &str, arguments: &Value) -> Result<String, String> {
             }
             .into())
         }
+        "set_power_mode" => {
+            let mode = text("mode")?;
+            if !["performance", "balanced", "power-saver"].contains(&mode) {
+                return Err("There is no such power mode.".into());
+            }
+            const PROFILES: &str = "org.freedesktop.UPower.PowerProfiles";
+            run(
+                "busctl",
+                &[
+                    "set-property",
+                    PROFILES,
+                    "/org/freedesktop/UPower/PowerProfiles",
+                    PROFILES,
+                    "ActiveProfile",
+                    "s",
+                    mode,
+                ],
+            )
+            .map_err(|_| format!("This computer has no {mode} mode."))?;
+            Ok(format!("Power mode is now {mode}."))
+        }
+        "set_night_light" => {
+            let on = on()?;
+            run(
+                "gsettings",
+                &[
+                    "set",
+                    "org.gnome.settings-daemon.plugins.color",
+                    "night-light-enabled",
+                    if on { "true" } else { "false" },
+                ],
+            )?;
+            Ok(if on {
+                "Night light is on. It warms the screen during its scheduled hours."
+            } else {
+                "Night light is off."
+            }
+            .into())
+        }
+        "set_wifi" => {
+            let on = on()?;
+            run("nmcli", &["radio", "wifi", if on { "on" } else { "off" }])?;
+            Ok(if on { "Wi-Fi is on." } else { "Wi-Fi is off." }.into())
+        }
+        "set_bluetooth" => {
+            let on = on()?;
+            run(
+                "bluetoothctl",
+                &["--timeout", "5", "power", if on { "on" } else { "off" }],
+            )?;
+            Ok(if on {
+                "Bluetooth is on."
+            } else {
+                "Bluetooth is off."
+            }
+            .into())
+        }
+        "lock_screen" => {
+            run(
+                "gdbus",
+                &[
+                    "call",
+                    "--session",
+                    "--dest",
+                    "org.gnome.ScreenSaver",
+                    "--object-path",
+                    "/org/gnome/ScreenSaver",
+                    "--method",
+                    "org.gnome.ScreenSaver.Lock",
+                ],
+            )?;
+            Ok("Locked.".into())
+        }
         "add_widget" => add_widget(arguments),
         _ => Err("There is no such tool.".into()),
     }
@@ -322,6 +416,14 @@ pub fn direct(said: &str) -> Option<(&'static str, Value)> {
         }
         "dark mode on" | "turn on dark mode" => ("set_dark_style", json!({"on": true})),
         "dark mode off" | "turn off dark mode" => ("set_dark_style", json!({"on": false})),
+        "performance mode" => ("set_power_mode", json!({"mode": "performance"})),
+        "balanced mode" => ("set_power_mode", json!({"mode": "balanced"})),
+        "power saver" | "power saver mode" | "battery saver" => {
+            ("set_power_mode", json!({"mode": "power-saver"}))
+        }
+        "night light on" | "turn on night light" => ("set_night_light", json!({"on": true})),
+        "night light off" | "turn off night light" => ("set_night_light", json!({"on": false})),
+        "lock" | "lock the screen" => ("lock_screen", json!({})),
         _ => {
             let name = said
                 .strip_prefix("open ")
@@ -396,6 +498,12 @@ mod tests {
         assert_eq!(direct("set the volume to 40%").unwrap().1["percent"], 40);
         assert_eq!(direct("open Files").unwrap().1["name"], "files");
         assert!(direct("open the pod bay doors for me").is_none());
+        assert_eq!(direct("Performance mode").unwrap().1["mode"], "performance");
+        assert_eq!(
+            amount(&json!({"change": 10, "percent": 10})).unwrap(),
+            "10%+"
+        );
+        assert_eq!(amount(&json!({"change": 0, "percent": 40})).unwrap(), "40%");
         assert!(direct("what is the volume of a sphere").is_none());
     }
 

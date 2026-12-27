@@ -223,7 +223,7 @@ export class Chat {
         const answer = this.say('assistant', 'Thinking…');
         const cancellable = this.cancellable = new Gio.Cancellable();
         // Widgets are designed the same way wherever they are asked for.
-        const wish = text.match(/^(?:please )?(?:make|create|add)\b(.*?)\bwidget\b(.*)$/i);
+        const wish = text.match(/^(?:(?:hey|ok|ersa|please|can you|could you|would you|i want you to)[,!]? )*(?:make|create|add)\b(.*?)\bwidget\b(.*?)(?: please)?[.!?]*$/i);
         const widget = wish && `${wish[1].replace(/^\s*(me\s+)?(an?\s+)?(new\s+)?/i, '')} ${
             wish[2].replace(/^\s*(for|of|with|showing|that shows|to)\b/i, '')}`.trim();
         const ask = widget
