@@ -62,8 +62,19 @@ four as they fill. Scroll it or click a dot to switch; click the
 current dot to show the desktop, and again to restore the windows. GNOME's dynamic
 workspaces are turned off while the extension is enabled.
 
-The Ersa mark at the far left opens a menu: system information, settings,
-software, Ersa Intelligence and the session actions.
+An Ersa menu for the left end of the bar (system information, settings,
+software, Ersa Intelligence, session actions) is off by default; turn it on in
+the extension's preferences.
+
+The media pill shows how far the track has got, with a tint whose leading edge squiggles
+during playback.
+
+The lock screen is a second extension, off until you enable it with
+`gnome-extensions enable lock@ersa.dev`. It moves and restyles GNOME's own lock
+screen and leaves signing in to GNOME; its cards take their tint from the
+wallpaper. If it ever gets in the way, switch to a
+text console (Ctrl+Alt+F3), log in and run `loginctl unlock-sessions`, then
+`gnome-extensions disable lock@ersa.dev`.
 
 Two icon themes are installed: `Ersa` (filled, from the icon sheet) and
 `Ersa-Line` (thin outlines, built by `scripts/build-line-icons.py`, falling back
@@ -197,3 +208,13 @@ Wikipedia's public search API. Those answers are marked “Wikipedia only”.
 For general web search via the Brave Search API, set `BRAVE_SEARCH_API_KEY`
 in the launcher's environment before starting Ersa. This selects Brave in
 place of DuckDuckGo. The key is sent in the API header, never to the model.
+
+## Login screen
+
+`sudo ./scripts/install-gdm.sh [wallpaper]` gives GDM the lock screen's layout.
+It is installed system-wide and shows after a reboot. To undo it, run the same
+script with `--remove`; from a broken login screen, use Ctrl+Alt+F3 first. For an
+image build, set `DESTDIR` and run `dconf update` inside the image.
+
+The cards and clock use Adwaita Sans, GNOME's build of Inter. The script also
+sets the greeter's system font to Inter (`inter-font` on Arch).

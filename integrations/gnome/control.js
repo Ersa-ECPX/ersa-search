@@ -22,6 +22,12 @@ export class ControlCenter {
         menu.sourceActor = arrow;
         menu.box.add_style_class_name('ersa-control');
 
+        // Made for a top bar, the menu turns downwards when it is too tall to
+        // flip, which puts it off the screen. It always opens above this bar.
+        this.side = menu._boxPointer._userArrowSide;
+        menu._boxPointer._userArrowSide = St.Side.BOTTOM;
+        this.tucked = [];
+
         this.undo = new Map();
         const grid = menu._grid;
         for (const item of grid.get_children())
@@ -36,12 +42,33 @@ export class ControlCenter {
         }, this);
     }
 
+    // A list that would run past the top of the screen gets the other rows' room.
+    fit(item, open) {
+        this.tucked.splice(0).forEach(other => other.show());
+        if (!open)
+            return;
+        const {menu} = this.quickSettings;
+        const monitor = Main.layoutManager.primaryMonitor;
+        const room = Main.layoutManager.panelBox.y - monitor.y - 16;
+        const [, list] = item.menu.box.get_preferred_height(-1);
+        const [, panel] = menu.box.get_preferred_height(-1);
+        if (panel + list <= room)
+            return;
+        this.tucked = menu._grid.get_children()
+            .filter(other => other !== item && other instanceof St.Widget && other.visible);
+        this.tucked.forEach(other => other.hide());
+    }
+
     dress(item) {
         // The grid also holds a bare placeholder for the open menu.
         if (!(item instanceof St.Widget) || this.undo.has(item))
             return;
+        item.menu?.connectObject('open-state-changed', (_, open) => this.fit(item, open), item);
         let undo;
-        if (item.has_style_class_name('quick-settings-system-item'))
+        // Ersa's bar and panels are drawn dark only, so there is no style to switch.
+        if (item.constructor.name.includes('DarkModeToggle'))
+            undo = this.remove(item);
+        else if (item.has_style_class_name('quick-settings-system-item'))
             undo = this.actionRow(item);
         else if (item instanceof QuickSlider)
             undo = this.bar(item);
@@ -53,6 +80,12 @@ export class ControlCenter {
             return;
         this.undo.set(item, undo);
         item.connectObject('destroy', () => this.undo.delete(item), this);
+    }
+
+    remove(item) {
+        const was = item.visible;
+        item.hide();
+        return () => (item.visible = was);
     }
 
     // The icon above the name.
@@ -134,20 +167,31 @@ export class ControlCenter {
         const fill = new St.DrawingArea({x_expand: true, y_expand: true});
         const stack = new St.Widget({layout_manager: new Clutter.BinLayout(), x_expand: true});
         item.set_child(null);
+        // The slider lies across the whole bar, with the icon, level and arrow
+        // on top of it, so that 100% is the far edge. A spacer holds its old place.
+        const spacer = new St.Widget({x_expand: true});
+        const place = content.get_children().indexOf(sliderBin);
+        const {y_align: align, y_expand: expand} = sliderBin;
+        content.insert_child_at_index(spacer, place);
+        content.remove_child(sliderBin);
+        sliderBin.set({x_expand: true, y_expand: true, y_align: Clutter.ActorAlign.FILL});
         stack.add_child(fill);
+        stack.add_child(sliderBin);
         stack.add_child(content);
         item.set_child(stack);
         item.add_style_class_name('ersa-bar');
 
         fill.connect('repaint', area => {
             const [width, height] = area.get_surface_size();
-            // Up to where the pointer is on the slider; all of it at the top.
+            // Up to where the pointer is on the slider.
             const [start] = slider.get_transformed_position();
             const [origin] = area.get_transformed_position();
             const value = Math.min(1, slider.value / slider.maximum_value);
             const end = value >= 1 ? width : Math.max(0, start - origin) + slider.width * value;
             const context = area.get_context();
-            const radius = 12;
+            // The fill takes the bar's own corners, inside any border.
+            const node = item.get_theme_node();
+            const radius = Math.max(0, node.get_border_radius(St.Corner.TOPLEFT) - node.get_border_width(St.Side.TOP));
             context.arc(radius, radius, radius, Math.PI, Math.PI * 1.5);
             context.arc(width - radius, radius, radius, Math.PI * 1.5, 0);
             context.arc(width - radius, height - radius, radius, 0, Math.PI / 2);
@@ -178,6 +222,9 @@ export class ControlCenter {
             slider.disconnectObject(this);
             item.set_child(null);
             stack.remove_child(content);
+            stack.remove_child(sliderBin);
+            content.replace_child(spacer, sliderBin);
+            sliderBin.set({y_align: align, y_expand: expand});
             item.set_child(content);
             stack.destroy();
             level.destroy();
@@ -210,6 +257,10 @@ export class ControlCenter {
         menu.close();
         menu.disconnectObject(this);
         menu._grid.disconnectObject(this);
+        menu._boxPointer._userArrowSide = this.side;
+        for (const item of menu._grid.get_children())
+            item.menu?.disconnectObject(item);
+        this.tucked.splice(0).forEach(other => other.show());
         if (this.idle)
             GLib.Source.remove(this.idle);
         // Last dressed first, so that each finds its neighbours as it left them.

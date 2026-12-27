@@ -2,6 +2,7 @@ import Clutter from 'gi://Clutter';
 import {conceal, reveal, shown} from './motion.js';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
+import Shell from 'gi://Shell';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Slider} from 'resource:///org/gnome/shell/ui/slider.js';
@@ -71,8 +72,8 @@ export class MediaWidget {
             x_align: Clutter.ActorAlign.END, y_align: Clutter.ActorAlign.START});
         const open = new St.BoxLayout();
         transport(open, 'external-link', 'Open player', 'corner', () => {
-            this.player?.raise();
             this.close();
+            this.player?.raise();
         });
         corner.child = open;
         tile.add_child(corner);
@@ -110,34 +111,25 @@ export class MediaWidget {
         }
         body.add_child(controls);
 
-        this.volumeRow = new St.BoxLayout({style_class: 'ersa-volume'});
-        this.volumeRow.add_child(new St.Icon({gicon: icon('volume-high'), icon_size: 16,
-            y_align: Clutter.ActorAlign.CENTER}));
-        this.volume = new Bar('Player volume',
-            fraction => this.set('Volume', new GLib.Variant('d', fraction)));
-        this.volumeRow.add_child(this.volume.actor);
-        body.add_child(this.volumeRow);
         this.state = {};
 
         Main.layoutManager.addTopChrome(this.actor);
         this.actor.connect('notify::height', () => this.settle());
-        global.stage.connectObject('captured-event', (_, event) => {
-            if (!this.actor.visible)
-                return Clutter.EVENT_PROPAGATE;
+        // The card holds a grab while open, as menus do: otherwise a click in the
+        // window that already has focus never reaches the shell.
+        this.actor.connect('captured-event', (_, event) => {
             const type = event.type();
             if (type === Clutter.EventType.KEY_PRESS && event.get_key_symbol() === Clutter.KEY_Escape) {
                 this.close();
                 return Clutter.EVENT_STOP;
             }
-            if (type === Clutter.EventType.BUTTON_PRESS || type === Clutter.EventType.TOUCH_BEGIN) {
-                const target = global.stage.get_event_actor(event);
-                if (!this.actor.contains(target) && !this.anchor.contains(target))
-                    this.close();
+            if ((type === Clutter.EventType.BUTTON_PRESS || type === Clutter.EventType.TOUCH_BEGIN) &&
+                !this.actor.contains(global.stage.get_event_actor(event))) {
+                this.close();
+                return Clutter.EVENT_STOP;
             }
             return Clutter.EVENT_PROPAGATE;
-        }, this.actor);
-        // Clicks inside application windows never reach the stage.
-        global.display.connectObject('notify::focus-window', () => this.close(), this.actor);
+        });
     }
 
     update(player) {
@@ -176,6 +168,7 @@ export class MediaWidget {
         this.bottom = panelY - 8;
         this.settle();
         reveal(this.actor);
+        this.grab = Main.pushModal(this.actor, {actionMode: Shell.ActionMode.POPUP});
         this.poll();
         this.timer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 1, () => {
             this.poll();
@@ -189,6 +182,9 @@ export class MediaWidget {
     }
 
     close() {
+        if (this.grab)
+            Main.popModal(this.grab);
+        this.grab = null;
         if (shown(this.actor))
             conceal(this.actor);
         if (this.timer)
@@ -232,11 +228,9 @@ export class MediaWidget {
         // Players only expose what they support.
         this.shuffle.visible = state.Shuffle !== undefined;
         this.repeat.visible = state.LoopStatus !== undefined;
-        this.volumeRow.visible = state.Volume !== undefined;
         this.shuffle.checked = !!state.Shuffle;
         this.repeat.checked = !!state.LoopStatus && state.LoopStatus !== 'None';
         this.repeat.child.gicon = icon(state.LoopStatus === 'Track' ? 'repeat-one' : 'repeat');
-        this.volume.show(state.Volume ?? 0);
     }
 
     seek(fraction) {
@@ -248,8 +242,6 @@ export class MediaWidget {
 
     destroy() {
         this.close();
-        global.stage.disconnectObject(this.actor);
-        global.display.disconnectObject(this.actor);
         this.actor.destroy();
         this.player = null;
     }

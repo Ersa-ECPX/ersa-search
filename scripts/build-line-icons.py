@@ -31,6 +31,7 @@ def box(x, y, w, h, r):
 
 
 SLASH = line("M3 3l18 18")
+EYE = line("M2.5 12Q6 5.5 12 5.5T21.5 12Q18 18.5 12 18.5T2.5 12z") + line(circle(12, 12, 3))
 # Arcs from the outside in; the innermost stands where a dot would.
 WIFI = ["M2 9.5a15 15 0 0 1 20 0", "M5.5 13.5a10 10 0 0 1 13 0", "M9 17.5a5 5 0 0 1 6 0"]
 BARS = ["M4 20v-3", "M9.5 20v-7", "M15 20V9", "M20.5 20V4"]
@@ -72,6 +73,8 @@ def battery(percent, charging=False):
 
 
 ICONS = {
+    "view-reveal": EYE,
+    "view-conceal": EYE + SLASH,
     "network-wireless": wifi(3),
     "network-wireless-signal-excellent": wifi(3),
     "network-wireless-signal-good": wifi(3),
@@ -124,6 +127,7 @@ ICONS = {
                           "M8 21H5a2 2 0 0 1-2-2v-3") + line(circle(12, 12, 3.5)),
     "emblem-system": GEAR,
     "preferences-system": GEAR,
+    "org.gnome.Settings": GEAR,
     "system-lock-screen": LOCK,
     "system-shutdown": line("M12 3v8M7.500 6a8 8 0 1 0 9 0"),
     "system-reboot": line("M20 12a8 8 0 1 1-2.500-5.800M20 3v4h-4"),
@@ -189,6 +193,9 @@ def main():
     output.mkdir(parents=True, exist_ok=True)
     for name, body in ICONS.items():
         (output / f"{name}-symbolic.svg").write_text(outline(body))
+    # Settings asks for its old name in the title bar. That name is not recoloured,
+    # so this one is a grey that shows on light and dark alike.
+    (output / "gnome-control-center.svg").write_text(outline(GEAR).replace("#2e3436", "#9a9996"))
     # Anything not drawn here comes from the filled Ersa set, then Adwaita.
     (target / "index.theme").write_text(
         "[Icon Theme]\nName=Ersa Line\nComment=Ersa outline icons\nInherits=Ersa,Adwaita,hicolor\n"

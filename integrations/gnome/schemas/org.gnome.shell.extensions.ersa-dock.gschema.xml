@@ -25,6 +25,10 @@
       <default>true</default>
       <summary>Show running applications</summary>
     </key>
+    <key name="show-ersa-menu" type="b">
+      <default>false</default>
+      <summary>Show the Ersa menu at the left end of the bar</summary>
+    </key>
     <key name="show-trash" type="b">
       <default>false</default>
       <summary>Show the trash</summary>

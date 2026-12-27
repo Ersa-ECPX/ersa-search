@@ -1,0 +1,77 @@
+/* The desktop's shape: 8px corners, hairline edges and flush cells. Cards take the tint of
+   the wallpaper, set by the extension. */
+.ersa-lock-shade { background-gradient-direction: vertical; background-gradient-start: rgba(0,0,0,0);
+  background-gradient-end: rgba(0,0,0,0.6); }
+
+/* Adwaita Sans is GNOME's build of Inter, so this holds whatever the system font
+   is. St takes only one family here. */
+.ersa-lock { font-family: "Adwaita Sans"; }
+
+.ersa-lock-clock { color: #f4f3f0; text-shadow: 0 1px 12px rgba(0,0,0,0.4); }
+.ersa-lock-time { font-size: 160px; font-weight: 300; letter-spacing: -4px; font-feature-settings: "tnum" 0; }
+.ersa-lock-date { spacing: 12px; margin-left: 8px; font-size: 28px; }
+.ersa-lock-day { font-weight: 600; letter-spacing: -0.5px; }
+.ersa-lock-month { font-weight: 300; color: rgba(244,243,240,0.8); }
+
+/* The password block: the name, then a field and arrow that run to its edges. */
+.ersa-lock-card { background-color: #36363a; border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 8px; padding: 0; color: #f4f3f0; }
+.ersa-lock-card .user-widget.horizontal { spacing: 12px; margin: 0; padding: 16px; }
+.ersa-lock-card .user-widget.horizontal .user-icon { icon-size: 36px; margin: 0; border-radius: 8px; }
+.ersa-lock-card .user-widget.horizontal .user-widget-label { font-size: 18px; font-weight: 500; letter-spacing: -0.5px;
+  margin: 0; padding: 0; }
+.ersa-lock-row { spacing: 0; height: 52px; border: 0 solid rgba(244,243,240,0.14); border-top-width: 1px; }
+.ersa-lock-field { height: 20px; padding: 16px; font-size: 14px; color: rgba(244,243,240,0.5); }
+.ersa-lock-go { width: 52px; height: 52px; background-color: -st-accent-color; color: white;
+  border-radius: 0 0 8px 0; }
+
+.ersa-lock-card.ersa-lock-card .ersa-lock-live { width: 424px; margin: 0; padding: 0; spacing: 0 !important; }
+.ersa-lock-card .login-dialog-input-well { spacing: 0 !important; margin: 0; padding: 0; }
+/* While typing, the card is drawn by its two halves, leaving errors outside. */
+.ersa-lock-card.ersa-lock-live-card { background-color: transparent; border: none; }
+.ersa-lock-card .ersa-lock-who { background-color: #36363a; border: 1px solid rgba(255,255,255,0.12);
+  border-bottom-width: 0; border-radius: 8px 8px 0 0; }
+.ersa-lock-card .ersa-lock-input { background-color: #36363a; border: 1px solid rgba(255,255,255,0.12);
+  border-top-width: 0; border-radius: 0 0 8px 8px; }
+.ersa-lock-card .login-dialog-button-box { width: 422px; height: 52px; spacing: 0; margin: 0; padding: 0;
+  border: 0 solid rgba(244,243,240,0.14); border-top-width: 1px; }
+.ersa-lock-card .login-dialog-prompt-entry-area { margin: 0; padding: 0; }
+.ersa-lock-card StEntry.login-dialog-prompt-entry { height: 52px; min-height: 0; margin: 0 52px 0 0; padding: 0 0 0 16px;
+  border: none; border-radius: 0; box-shadow: none; background-color: transparent; color: #f4f3f0; }
+.ersa-lock-card .login-dialog-default-button-well { width: 52px; height: 52px; margin: 0; }
+.ersa-lock-card .login-dialog-button.next-button { width: 52px; height: 52px; min-height: 0; margin: 0; padding: 0;
+  border-radius: 0 0 8px 0; background-color: -st-accent-color; color: white; }
+.ersa-lock-card .login-dialog-message { font-size: 12px; margin: 0 0 8px 0; min-height: 0; padding: 12px 16px;
+  background-color: #36363a; border: 1px solid rgba(255,255,255,0.12); border-radius: 8px; color: #f4f3f0; }
+
+/* Notifications and the player, stacked into one column of blocks. */
+.ersa-lock .unlock-dialog-notifications-container { width: auto; spacing: 8px; margin: 0; padding: 0; }
+.ersa-lock .unlock-dialog-notification-source,
+.ersa-lock .unlock-dialog-notifications-container .message {
+  background-color: #36363a; border: 1px solid rgba(255,255,255,0.12); border-radius: 8px; padding: 0; margin: 0; color: #f4f3f0; }
+.ersa-lock .unlock-dialog-notification-source { padding: 12px 16px; spacing: 12px; }
+.ersa-lock .unlock-dialog-notification-source .unlock-dialog-notification-icon { icon-size: 18px; padding: 8px;
+  margin: 0; border-radius: 8px; background-color: rgba(244,243,240,0.1); -st-icon-style: symbolic; }
+.ersa-lock .unlock-dialog-notification-label { font-size: 14px; font-weight: 500; margin: 0; padding: 0; }
+.ersa-lock .unlock-dialog-notification-count-text { font-size: 12px;
+  color: rgba(244,243,240,0.6); }
+
+/* The player: cover flush with the edges, nothing boxed inside. */
+.ersa-lock .ersa-lock-media .message-box { margin: 0; padding: 0; spacing: 16px; }
+.ersa-lock .ersa-lock-media .message-content { margin: 0; }
+.ersa-lock .ersa-lock-media .message-media-controls { margin: 0; spacing: 0; }
+.ersa-lock-art { width: 88px; height: 88px; border-radius: 8px 0 0 8px; background-size: cover; background-color: rgba(244,243,240,0.08); }
+.ersa-lock .ersa-lock-media .message-title { font-size: 16px; font-weight: 500; letter-spacing: -0.4px; }
+.ersa-lock .ersa-lock-media .message-body { font-size: 11px;
+  color: rgba(244,243,240,0.6); }
+.ersa-lock .ersa-lock-media .message-media-control { width: 52px; height: 88px; padding: 0; margin: 0;
+  border-radius: 0; background-color: transparent; border: 0 solid rgba(244,243,240,0.14); border-left-width: 1px; }
+.ersa-lock .ersa-lock-media .message-media-control:hover { background-color: rgba(244,243,240,0.1); }
+.ersa-lock .ersa-lock-media .message-media-control StIcon { icon-size: 18px; }
+.ersa-lock .ersa-lock-media .message-media-control.ersa-play { background-color: #f4f3f0; color: #181818; }
+
+/* The show-password eye sits beside the arrow. */
+.ersa-lock-card StEntry.login-dialog-prompt-entry { padding-right: 0 !important; }
+.ersa-lock-card StEntry.login-dialog-prompt-entry StIcon { icon-size: 18px; margin: 0 16px 0 0 !important; padding: 0 !important; }
+.ersa-lock-card .login-dialog-button.next-button StIcon, .ersa-lock-go StIcon { icon-size: 18px; margin: 0; padding: 0; }
+.ersa-lock .ersa-lock-media .message-media-control:last-child { border-radius: 0 8px 8px 0; }

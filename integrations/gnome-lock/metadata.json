@@ -1,0 +1,7 @@
+{
+  "uuid": "lock@ersa.dev",
+  "name": "Ersa Lock Screen",
+  "description": "Ersa layout for the lock screen: sharp wallpaper, thin clock, cards in the corner",
+  "shell-version": ["51"],
+  "session-modes": ["unlock-dialog"]
+}

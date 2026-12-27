@@ -16,6 +16,7 @@ import {Workspaces} from './workspaces.js';
 import {Phone} from './phone.js';
 import {ErsaMenu} from './ersamenu.js';
 import {Tint} from './tint.js';
+import {Wave} from './wave.js';
 
 const center = Clutter.ActorAlign.CENTER;
 const GAP = 8;
@@ -57,12 +58,17 @@ export default class ErsaDock extends Extension {
         };
         this.indicators.connectObject('child-added', narrow, this);
         narrow();
-        this.media = new St.BoxLayout({style_class: 'ersa-media', y_align: center});
+        this.media = new St.Widget({style_class: 'ersa-media', layout_manager: new Clutter.BinLayout(), y_align: center});
+        this.wave = new Wave(() => this.tint?.color);
+        this.media.add_child(this.wave.actor);
+        const row = new St.BoxLayout({style_class: 'ersa-media-row', x_expand: true});
+        this.media.add_child(row);
         // The left end of the bar: the Ersa menu, the phone, then the player.
         this.phone = new Phone();
         this.start = new St.BoxLayout({style_class: 'ersa-start', y_align: center});
         this.ersa = new ErsaMenu(this.path, () => this.openPreferences());
         this.start.add_child(this.ersa.actor);
+        this.settings.bind('show-ersa-menu', this.ersa.actor, 'visible', Gio.SettingsBindFlags.DEFAULT);
         this.start.add_child(this.phone.actor);
         this.start.add_child(this.media);
         panel._leftBox.add_child(this.start);
@@ -72,12 +78,12 @@ export default class ErsaDock extends Extension {
         info.add_child(this.track);
         const open = new St.Button({child: info, x_expand: true, x_align: Clutter.ActorAlign.START, can_focus: true, accessible_name: 'Media', y_align: center});
         open.connect('clicked', () => this.widget.toggle());
-        this.media.add_child(open);
+        row.add_child(open);
         this.widget = new MediaWidget(this.media);
-        transport(this.media, 'skip-back', 'Previous', 'side', () => this.player.previous());
-        this.play = transport(this.media, 'play', 'Play or pause', 'main',
+        transport(row, 'skip-back', 'Previous', 'side', () => this.player.previous());
+        this.play = transport(row, 'play', 'Play or pause', 'main',
             () => this.player.playPause());
-        transport(this.media, 'skip-forward', 'Next', 'side', () => this.player.next());
+        transport(row, 'skip-forward', 'Next', 'side', () => this.player.next());
         this.search = this.button(this.bar, 'search', 'Ersa Search', () => {
             // A second press closes the launcher again.
             if (this.closeLauncher())
@@ -117,6 +123,8 @@ export default class ErsaDock extends Extension {
         this.system = Shell.AppSystem.get_default();
         this.mpris = new Mpris.MprisSource();
         this.mpris.connectObject('player-added', () => this.updateMedia(), 'player-removed', () => this.updateMedia(), this.bar);
+        this.started = new WeakMap();
+        this.order = 0;
         this.updateMedia();
         this.panelBox.connectObject('notify::y', () => this.positionPanel(), this.bar);
         Main.layoutManager.connectObject('monitors-changed', () => this.layout(), this.bar);
@@ -125,6 +133,8 @@ export default class ErsaDock extends Extension {
         const popups = () => Main.osdWindowManager._osdWindows ?? [];
         this.tint = new Tint(this.settings,
             () => [this.widget.card, this.center.card, menu.box, this.ersa.menu.box, ...popups().map(popup => popup._hbox),
+                // The lists the tiles open take the panel's colour too.
+                ...menu._grid.get_children().map(item => item.menu?.box).filter(box => box),
                 ...Main.messageTray._bannerBin.get_children()],
             () => this.widget.actor.visible || this.center.actor.visible || menu.isOpen || this.ersa.menu.isOpen ||
                 popups().some(popup => popup.visible) ||
@@ -242,20 +252,35 @@ export default class ErsaDock extends Extension {
         this.place();
     }
 
+    // Every player is watched, so that whichever starts playing takes the pill.
     updateMedia() {
-        this.player?.disconnectObject(this.bar);
-        this.player = this.mpris.players[0];
+        for (const player of this.mpris.players) {
+            player.disconnectObject(this.bar);
+            player.connectObject('changed', () => this.pickMedia(), this.bar);
+        }
+        this.pickMedia();
+    }
+
+    // The player that started last among those playing; when all are quiet,
+    // the one already shown stays.
+    pickMedia() {
+        const {players} = this.mpris;
+        for (const player of players) {
+            if (player.status !== 'Playing')
+                this.started.delete(player);
+            else if (!this.started.has(player))
+                this.started.set(player, ++this.order);
+        }
+        const [latest] = players.filter(player => this.started.has(player))
+            .sort((a, b) => this.started.get(b) - this.started.get(a));
+        this.player = latest ?? (players.includes(this.player) ? this.player : players[0]);
         this.media.visible = !!this.player;
         this.widget.update(this.player);
+        this.wave.update(this.player);
         if (!this.player)
             return;
-        const update = () => {
-            this.track.text = [this.player.trackTitle, this.player.trackArtists.join(', ')].filter(Boolean).join(' - ');
-            this.widget.update(this.player);
-            this.play.child.gicon = icon(this.player.status === 'Playing' ? 'pause' : 'play');
-        };
-        this.player.connectObject('changed', update, this.bar);
-        update();
+        this.track.text = [this.player.trackTitle, this.player.trackArtists.join(', ')].filter(Boolean).join(' - ');
+        this.play.child.gicon = icon(this.player.status === 'Playing' ? 'pause' : 'play');
     }
 
     watch(window) {
@@ -326,16 +351,19 @@ export default class ErsaDock extends Extension {
         Main.panel.statusArea.quickSettings.remove_style_class_name('ersa-quick-settings');
         this.right.destroy();
         this.ersa.destroy();
+        this.wave.destroy();
         this.phone.destroy();
         this.start.destroy();
         this.bar.destroy();
-        this.hidden.forEach(actor => actor.show());
+        // The lock screen has its own top bar; showing these there would add to it.
+        if (!Main.sessionMode.isLocked)
+            this.hidden.forEach(actor => actor.show());
         this.hidden = null;
         Main.panel.set_height(-1);
         this.panelBox.y = Main.layoutManager.primaryMonitor?.y ?? 0;
         this.panelBox = null;
         this.windows.clear();
         this.bar = this.player = this.mpris = this.search = this.dock = this.media = this.track = this.clock = this.play = null;
-        this.ersa = this.phone = this.start = this.workspaces = this.tint = this.widget = this.control = this.center = this.right = this.indicators = this.system = this.settings = this.visibility = null;
+        this.started = this.wave = this.ersa = this.phone = this.start = this.workspaces = this.tint = this.widget = this.control = this.center = this.right = this.indicators = this.system = this.settings = this.visibility = null;
     }
 }

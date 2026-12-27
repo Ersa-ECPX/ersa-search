@@ -1,0 +1,7 @@
+{
+  "uuid": "gdm@ersa.dev",
+  "name": "Ersa Login Screen",
+  "description": "The Ersa lock screen's layout for the login screen",
+  "shell-version": ["51"],
+  "session-modes": ["gdm"]
+}

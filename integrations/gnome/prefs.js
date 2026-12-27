@@ -51,6 +51,7 @@ export default class ErsaDockPreferences extends ExtensionPreferences {
         toggle('show-favorites', 'Show pinned applications');
         toggle('show-running', 'Show running applications');
         toggle('show-trash', 'Show trash');
+        toggle('show-ersa-menu', 'Show the Ersa menu');
         toggle('show-tooltips', 'Show names on hover');
         toggle('isolate-workspaces', 'Only show the current workspace');
         toggle('isolate-monitors', 'Only show the primary monitor');

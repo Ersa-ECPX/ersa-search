@@ -17,6 +17,13 @@ if command -v gnome-extensions >/dev/null; then
     # The outline set is offered, not switched on; it falls back to Ersa.
     install -d "$theme-Line"
     cp -r data/icon-theme/Ersa-Line/. "$theme-Line/"
+    # The lock screen is a separate extension, installed but not switched on.
+    lock="${XDG_DATA_HOME:-$HOME/.local/share}/gnome-shell/extensions/lock@ersa.dev"
+    install -d "$lock/icons"
+    install -m 644 integrations/gnome-lock/* "$lock/"
+    for name in music-note skip-back play pause skip-forward arrow; do
+        install -m 644 "integrations/gnome/icons/ersa-$name-symbolic.svg" "$lock/icons/"
+    done
     # GNOME Settings still asks for its old icon name in the title bar.
     settings_icon=/usr/share/icons/hicolor/scalable/apps/org.gnome.Settings.svg
     [ ! -f "$settings_icon" ] || ln -sf "$settings_icon" "$theme/scalable/actions/gnome-control-center.svg"

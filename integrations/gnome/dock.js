@@ -2,6 +2,8 @@
 // Dash to Dock (https://github.com/micheleg/dash-to-dock, GPL-2.0-or-later).
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
+import Mtk from 'gi://Mtk';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
@@ -32,6 +34,8 @@ export class Dock {
         this.favorites.connectObject('changed', refresh, this.actor);
         global.display.connectObject('restacked', refresh, this.actor);
         global.workspace_manager.connectObject('active-workspace-changed', refresh, this.actor);
+        this.buttons = new Map();
+        this.actor.connect('notify::allocation', () => this.aimLater());
     }
 
     windows(app) {
@@ -84,6 +88,8 @@ export class Dock {
             box.add_child(app.create_icon_texture(size));
             box.add_child(this.indicator(app));
             const button = this.button(app.get_name(), box, (_, mouseButton) => this.activate(app, mouseButton));
+            this.buttons.set(app, button);
+            button.connect('notify::allocation', () => this.aimLater());
             button.connect('scroll-event', (_, event) => this.scroll(app, event));
             button.connect('button-press-event', (_, event) => {
                 if (event.get_button() !== Clutter.BUTTON_SECONDARY)
@@ -95,6 +101,34 @@ export class Dock {
         if (this.settings.get_boolean('show-trash')) {
             this.button('Trash', new St.Icon({icon_name: 'user-trash', icon_size: size}),
                 () => Gio.AppInfo.launch_default_for_uri('trash:///', global.create_app_launch_context(0, -1)));
+        }
+    }
+
+    aimLater() {
+        this.aiming ||= GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+            this.aiming = 0;
+            this.aim();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    // Tells each window where its icon is, so that it minimizes into the dock.
+    // Without this GNOME sends it to the top of the screen.
+    aim() {
+        const monitor = Main.layoutManager.primaryMonitor;
+        if (!monitor)
+            return;
+        const tracker = Shell.WindowTracker.get_default();
+        const height = Main.layoutManager.panelBox.height;
+        for (const {meta_window: window} of global.get_window_actors()) {
+            // A window with no icon of its own goes to the middle of the dock.
+            const target = this.buttons.get(tracker.get_window_app(window)) ?? this.actor;
+            const [x] = target.get_transformed_position();
+            if (!Number.isFinite(x))
+                continue;
+            // The bar's resting place, even while it is tucked away.
+            window.set_icon_geometry(new Mtk.Rectangle({x: Math.round(x), y: monitor.y + monitor.height - height,
+                width: Math.round(target.width), height}));
         }
     }
 
@@ -199,6 +233,7 @@ export class Dock {
     clear() {
         this.hideTooltip();
         this.menus.splice(0).forEach(menu => menu.destroy());
+        this.buttons.clear();
         this.actor.destroy_all_children();
     }
 
@@ -208,6 +243,10 @@ export class Dock {
         global.display.disconnectObject(this.actor);
         global.workspace_manager.disconnectObject(this.actor);
         this.clear();
+        if (this.aiming)
+            GLib.Source.remove(this.aiming);
+        this.aiming = 0;
+        global.get_window_actors().forEach(actor => actor.meta_window.set_icon_geometry(null));
         this.actor.destroy();
     }
 }

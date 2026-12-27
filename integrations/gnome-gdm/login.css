@@ -1,0 +1,19 @@
+
+/* The login screen adds the user list and the way back to it. */
+.ersa-login .ersa-users { width: 424px; padding: 8px; spacing: 8px; }
+.ersa-login .ersa-users .login-dialog-user-list-view { margin: 0; padding: 0; }
+.ersa-login .ersa-users .login-dialog-user-list { width: auto; spacing: 8px; margin: 0; padding: 0; }
+.ersa-login .ersa-users .login-dialog-user-list-item { padding: 0; margin: 0; border: none; border-radius: 8px;
+  background-color: transparent; box-shadow: none; }
+.ersa-login .ersa-users .login-dialog-user-list-item:hover,
+.ersa-login .ersa-users .login-dialog-user-list-item:focus { background-color: rgba(244,243,240,0.1); }
+.ersa-login .ersa-users .user-widget.horizontal { padding: 12px; }
+.login-dialog.ersa-login .ersa-users .login-dialog-not-listed-button { padding: 12px; margin: 0; border: none;
+  border-radius: 8px; background-color: transparent; box-shadow: none; color: rgba(244,243,240,0.6); }
+.login-dialog.ersa-login .ersa-users .login-dialog-not-listed-button:hover,
+.login-dialog.ersa-login .ersa-users .login-dialog-not-listed-button:focus { background-color: rgba(244,243,240,0.1); }
+.ersa-login .ersa-users .login-dialog-timed-login-indicator { height: 2px; }
+.ersa-login .ersa-lock-card .login-dialog-button.cancel-button { width: 52px; height: 52px; min-height: 0; margin: 0;
+  padding: 0; border-radius: 0 0 0 8px; background-color: transparent; color: #f4f3f0;
+  border: 0 solid rgba(244,243,240,0.14); border-right-width: 1px; }
+.ersa-login .ersa-lock-card .login-dialog-button.cancel-button StIcon { icon-size: 18px; margin: 0; padding: 0; }
