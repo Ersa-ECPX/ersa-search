@@ -9,6 +9,7 @@ import * as Mpris from 'resource:///org/gnome/shell/ui/mpris.js';
 import {Chat} from './chat.js';
 import {MediaWidget, transport} from './media.js';
 import {DesktopWidgets} from './widgets.js';
+import {WidgetGallery} from './gallery.js';
 import {Intelligence} from './intelligence.js';
 import {Dock} from './dock.js';
 import {Visibility} from './visibility.js';
@@ -142,12 +143,13 @@ export default class ErsaDock extends Extension {
             () => [this.widget.card, this.center.card, menu.box, this.ersa.menu.box, ...popups().map(popup => popup._hbox),
                 // The lists the tiles open take the panel's colour too.
                 ...menu._grid.get_children().map(item => item.menu?.box).filter(box => box),
-                ...(this.intelligence ? [this.intelligence.card] : []), this.chat.card, ...Main.messageTray._bannerBin.get_children()],
+                ...(this.intelligence ? [this.intelligence.card] : []), ...(this.gallery ? [this.gallery.card] : []), this.chat.card, ...Main.messageTray._bannerBin.get_children()],
             () => this.widget.actor.visible || this.center.actor.visible || menu.isOpen || this.ersa.menu.isOpen ||
-                popups().some(popup => popup.visible) || this.intelligence?.card.visible || this.chat.card.visible ||
+                popups().some(popup => popup.visible) || this.intelligence?.card.visible || this.gallery?.card.visible || this.chat.card.visible ||
                 [...this.windows].some(window => this.isLauncher(window)) || Main.messageTray._bannerBin.get_n_children() > 0);
         this.desktop = new DesktopWidgets(this.settings, this.phone);
         this.intelligence = new Intelligence(this.settings, spec => this.desktop.create(spec));
+        this.gallery = new WidgetGallery(this.settings, this.desktop, this.intelligence);
         this.tint.apply();
         // A banner is new each time, so it is coloured as it arrives.
         Main.messageTray._bannerBin.connectObject('child-added', () => this.tint.apply(), this.bar);
@@ -369,8 +371,10 @@ export default class ErsaDock extends Extension {
         this.tint.destroy();
         this.chat.destroy();
         this.chat = null;
+        this.gallery.destroy();
         this.intelligence.destroy();
         this.desktop.destroy();
+        this.gallery = null;
         this.intelligence = null;
         this.desktop = null;
         this.widget.destroy();

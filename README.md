@@ -236,9 +236,11 @@ stdio server:
 
 ## Desktop widgets
 
-Widgets sit on the wallpaper; drag one to move it, right-click to remove it.
-Besides the built-in ones, **Super+E** (or **New Ersa Widget…** on the desktop's
-menu) makes one from a description, and so does asking Search, for example
+Widgets sit on the wallpaper, on a grid; drag one to move it, right-click to
+remove it. **New Widget…** in the desktop's right-click menu opens the widgets
+panel: click a widget to add it, or drag it onto the desktop. Its **Custom** page
+makes one from a form, from a description, or from pasted JSON. **Super+E** and
+Ersa Search also take a description, such as
 "make a widget for the time in Tokyo". Widgets can also be written by hand, one
 JSON file each in `~/.config/ersa-search/widgets/`:
 

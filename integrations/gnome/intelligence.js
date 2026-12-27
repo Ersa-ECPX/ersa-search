@@ -84,24 +84,10 @@ export class Intelligence {
         this.card.connect('captured-event', (_, event) => this.filter(event));
         Main.layoutManager.addTopChrome(this.card);
 
-        // "New widget" in the desktop's right-click menu.
-        this.items = new Set();
-        const group = Main.layoutManager._backgroundGroup;
-        group.get_children().forEach(actor => this.offer(actor));
-        group.connectObject('child-added', (_, actor) => GLib.idle_add_once(GLib.PRIORITY_DEFAULT,
-            () => this.items && this.offer(actor)), this.card);
+        this.alive = true;
     }
 
-    offer(actor) {
-        const menu = actor._backgroundMenu;
-        if (!menu)
-            return;
-        const item = menu.addAction('New Ersa Widget…', () => this.open({widget: true}));
-        this.items.add(item);
-        item.connect('destroy', () => this.items?.delete(item));
-    }
-
-    open({widget = false} = {}) {
+    open() {
         if (this.card.visible) {
             this.close();
             return;
@@ -109,7 +95,7 @@ export class Intelligence {
         const window = global.display.focus_window;
         this.pastes = !!window && !TERMINALS.test(window.get_wm_class() ?? '');
         St.Clipboard.get_default().get_text(St.ClipboardType.PRIMARY, (_, text) =>
-            this.items && this.show(widget ? '' : (text ?? '').trim()));
+            this.alive && this.show((text ?? '').trim()));
     }
 
     show(text) {
@@ -299,9 +285,7 @@ export class Intelligence {
             GLib.Source.remove(this.pasting);
         Main.wm.removeKeybinding('intelligence-shortcut');
         Main.layoutManager._backgroundGroup.disconnectObject(this.card);
-        const items = this.items;
-        this.items = null;
-        items.forEach(item => item.destroy());
+        this.alive = false;
         Main.layoutManager.removeChrome(this.card);
         this.card.destroy();
     }

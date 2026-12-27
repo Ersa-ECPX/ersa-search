@@ -21,6 +21,7 @@ pub fn start_global_shortcut() -> Receiver<ShortcutEvent> {
             let _ = sender.send(ShortcutEvent::Error(error));
             return;
         }
+        allow_shortcuts();
         let result: Result<(), String> = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
@@ -90,6 +91,69 @@ pub fn start_global_shortcut() -> Receiver<ShortcutEvent> {
         }
     });
     receiver
+}
+
+/// GNOME asks before it grants an application global shortcuts. These two are
+/// what Search is for, so record them as already allowed, the way the dialog
+/// would. Anything saved earlier is the person's choice and is left alone.
+fn allow_shortcuts() {
+    use gio::prelude::*;
+
+    const LIST: &str = "org.gnome.settings-daemon.global-shortcuts";
+    const APPLICATION: &str = "org.gnome.settings-daemon.global-shortcuts.application";
+    const ID: &str = "dev.ersa.search";
+    let Some(source) = gio::SettingsSchemaSource::default() else {
+        return;
+    };
+    if source.lookup(LIST, true).is_none() || source.lookup(APPLICATION, true).is_none() {
+        return;
+    }
+    let path = format!("/org/gnome/settings-daemon/global-shortcuts/{ID}/");
+    let application = gio::Settings::with_path(APPLICATION, &path);
+    if application.value("shortcuts").n_children() > 0 {
+        return;
+    }
+    let saved = glib::Variant::parse(
+        Some(&application.value("shortcuts").type_().to_owned()),
+        "[('show-ersa-search', {'shortcuts': <['<Alt>space']>, \
+          'description': <'Show Ersa Search'>}), \
+          ('summarize-selection', {'shortcuts': <['<Control><Alt>s']>, \
+          'description': <'Summarize selection with Ersa'>})]",
+    );
+    let Ok(saved) = saved else {
+        return;
+    };
+    let list = gio::Settings::new(LIST);
+    let mut applications: Vec<String> = list
+        .strv("applications")
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    if !applications.iter().any(|known| known == ID) {
+        applications.push(ID.to_owned());
+    }
+    if application.set_value("shortcuts", &saved).is_err()
+        || list.set_strv("applications", applications).is_err()
+    {
+        eprintln!("Could not record the shortcuts; GNOME will ask for them.");
+    }
+    // GNOME keeps Alt+Space for the window menu, and its own keys come first.
+    if source
+        .lookup("org.gnome.desktop.wm.keybindings", true)
+        .is_some()
+    {
+        let window = gio::Settings::new("org.gnome.desktop.wm.keybindings");
+        let menu = window.strv("activate-window-menu");
+        if menu.len() == 1
+            && menu[0] == "<Alt>space"
+            && window
+                .set_strv("activate-window-menu", Vec::<String>::new())
+                .is_err()
+        {
+            eprintln!("Alt+Space still opens the window menu.");
+        }
+    }
+    gio::Settings::sync();
 }
 
 fn ensure_desktop_entry() -> Result<(), String> {

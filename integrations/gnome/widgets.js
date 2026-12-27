@@ -186,7 +186,28 @@ export class DesktopWidgets {
     // A widget Ersa made from a description. It is checked before it is kept.
     create(spec) {
         parse(fromKind(spec));
-        this.save([...this.saved(), {...spec, id: GLib.uuid_string_random()}]);
+        const id = GLib.uuid_string_random();
+        this.save([...this.saved(), {...spec, id}]);
+        return id;
+    }
+
+    // Shows where a widget carried in from the gallery would land.
+    hover(x, y) {
+        const grid = this.cells();
+        const [left, top] = this.target({x, y}, grid);
+        this.slot.set_position(grid.area.x + left, grid.area.y + top);
+        this.slot.show();
+    }
+
+    // Puts a widget just added where it was dropped, once it has been drawn.
+    place(key, x, y) {
+        GLib.idle_add_once(GLib.PRIORITY_DEFAULT, () => {
+            const card = this.widgets?.get(key);
+            if (!card)
+                return;
+            card.set_position(x, y);
+            this.keep(key, card);
+        });
     }
 
     // The widgets written as files, each with its file name as its id.
@@ -456,13 +477,15 @@ export class DesktopWidgets {
         this.month.text = now.format('%B').toUpperCase();
         this.grid.destroy_all_children();
         const layout = this.grid.layout_manager;
-        const cell = (text, style, column, row) => layout.attach(new St.Label({text,
-            style_class: `ersa-widget-cell ${style}`}), column, row, 1, 1);
-        // Weeks start on Sunday, as in the calendar panel.
-        ['S', 'M', 'T', 'W', 'T', 'F', 'S'].forEach((name, column) => cell(name, 'dim', column, 0));
         const first = GLib.DateTime.new_local(now.get_year(), now.get_month(), 1, 0, 0, 0);
         const offset = first.get_day_of_week() % 7;
         const days = first.add_months(1).add_days(-1).get_day_of_month();
+        // A month over six weeks sets its rows a little closer to fit the card.
+        const size = offset + days > 35 ? 'tight' : '';
+        const cell = (text, style, column, row) => layout.attach(new St.Label({text,
+            style_class: `ersa-widget-cell ${size} ${style}`}), column, row, 1, 1);
+        // Weeks start on Sunday, as in the calendar panel.
+        ['S', 'M', 'T', 'W', 'T', 'F', 'S'].forEach((name, column) => cell(name, 'dim', column, 0));
         for (let day = 1; day <= days; day++) {
             const index = offset + day - 1;
             cell(`${day}`, day === now.get_day_of_month() ? 'today' : '', index % 7, 1 + Math.floor(index / 7));
@@ -514,5 +537,6 @@ export class DesktopWidgets {
         global.display.disconnectObject(this.layer);
         this.settings.disconnectObject(this.layer);
         this.layer.destroy();
+        this.widgets = null;
     }
 }
