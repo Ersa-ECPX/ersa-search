@@ -205,7 +205,13 @@ impl Server {
             return self.request("/v1/chat/completions?autoload=true", Some(body), Some(job));
         }
         let messages = body["messages"].as_array().cloned().unwrap_or_default();
-        let answer = crate::chatgpt::complete(&messages, body["web"] == true, || {
+        // Only the chat may act; text that is being worked on must not.
+        let tools = if job.chat.is_empty() {
+            Vec::new()
+        } else {
+            crate::tools::list()
+        };
+        let answer = crate::chatgpt::complete(&messages, body["web"] == true, &tools, || {
             job.result.is_closed() || !crate::settings::enabled()
         })?;
         // It was not told the JSON shape the local server enforces, and may fence what it writes.
@@ -218,6 +224,49 @@ impl Server {
         Ok(
             json!({"choices": [{"finish_reason": "stop", "message": {"content": text.trim()}}], "sources": answer.sources}),
         )
+    }
+
+    fn converse(&self, job: &Job) -> Result<Reply, String> {
+        let date = glib::DateTime::now_local()
+            .and_then(|now| now.format("%Y-%m-%d"))
+            .unwrap_or_default();
+        // A small model follows a short brief better than a long one.
+        let persona = if crate::settings::chatgpt() {
+            include_str!("../data/prompts/ersa.txt")
+        } else {
+            include_str!("../data/prompts/ersa-local.txt")
+        };
+        let mut messages =
+            vec![json!({"role": "system", "content": format!("{persona}\nToday is {date}.")})];
+        messages.extend(
+            job.chat
+                .iter()
+                .map(|(role, text)| json!({"role": role, "content": text})),
+        );
+        let response = self.chat(
+            json!({
+                "model": self.model,
+                "chat_template_kwargs": {"enable_thinking": false},
+                "messages": messages,
+                "temperature": 0.4, "max_tokens": 512, "stream": false,
+                // Only ChatGPT reads this: it searches for itself.
+                "web": crate::settings::web_enabled()
+            }),
+            job,
+        )?;
+        let reply = response["choices"][0]["message"]["content"]
+            .as_str()
+            .map(str::trim)
+            .filter(|reply| !reply.is_empty())
+            .ok_or("The model returned an empty response.")?
+            .to_owned();
+        let sources: Vec<(String, String)> =
+            serde_json::from_value(response["sources"].clone()).unwrap_or_default();
+        Ok(if sources.is_empty() {
+            Reply::Answer(reply)
+        } else {
+            Reply::WebAnswer(reply, sources)
+        })
     }
 
     fn summarize(&self, job: &Job) -> Result<Reply, String> {
@@ -389,6 +438,15 @@ impl Server {
     }
 
     fn ask(&self, job: &Job) -> Result<Reply, String> {
+        if let Some((_, said)) = job.chat.last() {
+            // "Volume up" needs no model, and works with either.
+            if let Some((tool, arguments)) = crate::tools::direct(said) {
+                return Ok(Reply::Answer(
+                    crate::tools::call(tool, &arguments).unwrap_or_else(|error| error),
+                ));
+            }
+            return self.converse(job);
+        }
         if job.task.is_some() {
             return self.summarize(job);
         }
@@ -463,7 +521,9 @@ impl Server {
         // The answer goes on a small card and may be read aloud.
         if online {
             if let Some(Value::String(system)) = body["messages"][0].get_mut("content") {
-                system.push_str("\nKeep the answer under 80 words, in plain sentences: no Markdown, lists, tables or web addresses.");
+                system.push_str("\n\n");
+                system.push_str(include_str!("../data/prompts/ersa.txt"));
+                system.push_str("\nHere the answer is a small card that may be read aloud: under 80 words, no lists or web addresses. The JSON instructions above still apply.");
             }
             body["web"] = (crate::settings::web_enabled() && !editing).into();
         }
@@ -528,6 +588,8 @@ struct Job {
     task: Option<&'static str>,
     text: String,
     actions: Vec<String>,
+    // A conversation, oldest first, as (role, text); empty for everything else.
+    chat: Vec<(String, String)>,
     result: tokio::sync::oneshot::Sender<Result<Reply, String>>,
 }
 
@@ -606,17 +668,35 @@ impl Intelligence {
     }
 
     pub async fn ask(&self, text: String, actions: Vec<String>) -> Result<Reply, String> {
-        self.submit(text, actions, None).await
+        self.submit(text, actions, None, Vec::new()).await
     }
 
     /// One of the text tasks, or "design" for a widget, on a passage.
     pub async fn transform(&self, task: &str, text: String) -> Result<String, String> {
         let task = instructions(task).ok_or("Unknown text action.")?;
         validate_selection(&text)?;
-        match self.submit(text, Vec::new(), Some(task)).await? {
+        match self
+            .submit(text, Vec::new(), Some(task), Vec::new())
+            .await?
+        {
             Reply::Answer(value) => Ok(value),
             Reply::Proposal(_) | Reply::WebAnswer(..) => Err("Unexpected response.".into()),
         }
+    }
+
+    /// The next reply in a conversation of (role, text) turns.
+    pub async fn converse(&self, chat: Vec<(String, String)>) -> Result<Reply, String> {
+        let turns_are_known = chat
+            .iter()
+            .all(|(role, _)| role == "user" || role == "assistant");
+        let length: usize = chat.iter().map(|(_, text)| text.len()).sum();
+        if !turns_are_known || chat.last().is_none_or(|(role, _)| role != "user") {
+            return Err("Nothing to answer.".into());
+        }
+        if length > 24_576 {
+            return Err("This chat is getting long. Clear it to carry on.".into());
+        }
+        self.submit(String::new(), Vec::new(), None, chat).await
     }
 
     async fn submit(
@@ -624,6 +704,7 @@ impl Intelligence {
         text: String,
         actions: Vec<String>,
         task: Option<&'static str>,
+        chat: Vec<(String, String)>,
     ) -> Result<Reply, String> {
         let (result, receiver) = tokio::sync::oneshot::channel();
         self.0
@@ -631,6 +712,7 @@ impl Intelligence {
                 task,
                 text,
                 actions,
+                chat,
                 result,
             }))
             .map_err(|_| "Intelligence is unavailable.")?;

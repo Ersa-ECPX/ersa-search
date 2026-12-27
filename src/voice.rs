@@ -81,7 +81,33 @@ impl Recording {
         })
     }
 
-    fn transcribe(mut self) -> Result<String, &'static str> {
+    /// Reads what has been recorded since last time and returns how loud it was.
+    fn listen(&mut self) -> f64 {
+        let mut bytes = [0u8; 8192];
+        let count = self.samples.read(&mut bytes).unwrap_or(0);
+        let power = bytes[..count]
+            .chunks_exact(2)
+            .map(|pair| {
+                let value = f64::from(i16::from_le_bytes([pair[0], pair[1]])) / 32768.;
+                value * value
+            })
+            .sum::<f64>();
+        let level = (power / (count / 2).max(1) as f64).sqrt();
+        if level > 0.012 {
+            self.last_sound = Some(Instant::now());
+        }
+        level
+    }
+
+    // A pause after speech ends the recording, as does its length.
+    fn done(&mut self) -> bool {
+        self.last_sound
+            .is_some_and(|time| time.elapsed() >= Duration::from_millis(1200))
+            || self.child.try_wait().ok().flatten().is_some()
+            || self.started.elapsed() >= Duration::from_secs(30)
+    }
+
+    fn transcribe(mut self, wanted: fn() -> bool) -> Result<String, &'static str> {
         if self.child.try_wait().ok().flatten().is_none() {
             unsafe {
                 libc::kill(self.child.id() as libc::pid_t, libc::SIGINT);
@@ -127,7 +153,7 @@ impl Recording {
             .spawn()
             .map_err(|_| "Could not start Whisper")?;
         let status = loop {
-            if !crate::client::enabled() {
+            if !wanted() {
                 let _ = whisper.kill();
                 let _ = whisper.wait();
                 return Err("Intelligence disabled");
@@ -157,6 +183,20 @@ impl Drop for Recording {
             let _ = self.child.wait();
         }
     }
+}
+
+/// Records one utterance for the desktop and returns its words. `stop` ends the recording early.
+pub fn listen(stop: &std::sync::atomic::AtomicBool) -> Result<String, &'static str> {
+    let mut session = Recording::start()?;
+    loop {
+        std::thread::sleep(Duration::from_millis(60));
+        session.listen();
+        let silent = session.last_sound.is_none() && session.started.elapsed().as_secs() >= 8;
+        if stop.load(std::sync::atomic::Ordering::Relaxed) || session.done() || silent {
+            break;
+        }
+    }
+    session.transcribe(crate::settings::enabled)
 }
 
 fn message(status: &gtk::Label, text: &str) {
@@ -210,7 +250,7 @@ pub fn connect(
             let mic = mic.clone();
             let original = input.text();
             let submit = submit.clone();
-            let task = gio::spawn_blocking(move || session.transcribe());
+            let task = gio::spawn_blocking(move || session.transcribe(crate::client::enabled));
             glib::spawn_future_local(async move {
                 let result = task.await;
                 mic.set_sensitive(true);
@@ -253,30 +293,14 @@ pub fn connect(
             let Some(session) = state.as_mut() else {
                 return glib::ControlFlow::Break;
             };
-            let mut bytes = [0u8; 8192];
-            let count = session.samples.read(&mut bytes).unwrap_or(0);
-            let power = bytes[..count]
-                .chunks_exact(2)
-                .map(|pair| {
-                    let value = f64::from(i16::from_le_bytes([pair[0], pair[1]])) / 32768.;
-                    value * value
-                })
-                .sum::<f64>();
-            let level = (power / (count / 2).max(1) as f64).sqrt();
-            if level > 0.012 {
-                session.last_sound = Some(Instant::now());
-            }
+            let level = session.listen();
             let phase = session.started.elapsed().as_secs_f64() * 10.;
             for (index, bar) in bars.iter().enumerate() {
                 let wave = (phase + index as f64).sin().abs();
                 let height = 4. + wave * (3. + (level * 180.).min(15.));
                 bar.set_size_request(3, height as i32);
             }
-            let quiet = session
-                .last_sound
-                .is_some_and(|time| time.elapsed() >= Duration::from_millis(1200));
-            let finished = session.child.try_wait().ok().flatten().is_some();
-            if quiet || finished || session.started.elapsed() >= Duration::from_secs(30) {
+            if session.done() {
                 drop(state);
                 mic.emit_clicked();
                 return glib::ControlFlow::Break;

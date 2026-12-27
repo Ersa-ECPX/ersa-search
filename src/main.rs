@@ -12,6 +12,7 @@ mod service;
 mod settings;
 mod shortcut;
 mod speech;
+mod tools;
 mod voice;
 
 use std::cell::{Cell, RefCell};
@@ -100,6 +101,13 @@ fn main() -> glib::ExitCode {
     match std::env::args().nth(1).as_deref() {
         Some("--service") => return service::run(),
         Some("--intelligence") => return manager::run(),
+        Some("--mcp") => return tools::serve_mcp(),
+        Some("--listen") => return voice_command(|stop| voice::listen(stop).map(Some)),
+        Some("--say") => {
+            let mut text = String::new();
+            let _ = std::io::stdin().read_line(&mut text);
+            return voice_command(move |stop| speech::say(&text, stop).map(|()| None));
+        }
         Some("--summarize-selection") => {
             return match summarize_selection() {
                 Ok(()) => glib::ExitCode::SUCCESS,
@@ -131,6 +139,34 @@ fn main() -> glib::ExitCode {
         }
     });
     app.run_with_args(&["ersa-search"])
+}
+
+// Voice for the desktop's chat. Closing standard input stops it; a reason for failing goes to standard error.
+fn voice_command(
+    work: impl FnOnce(&std::sync::atomic::AtomicBool) -> Result<Option<String>, &'static str>,
+) -> glib::ExitCode {
+    let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let closed = stop.clone();
+    std::thread::spawn(move || {
+        let _ = std::io::copy(&mut std::io::stdin(), &mut std::io::sink());
+        closed.store(true, std::sync::atomic::Ordering::Relaxed);
+    });
+    if !settings::enabled() {
+        eprintln!("Ersa Intelligence is turned off.");
+        return glib::ExitCode::FAILURE;
+    }
+    match work(&stop) {
+        Ok(words) => {
+            if let Some(words) = words {
+                println!("{words}");
+            }
+            glib::ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("{error}");
+            glib::ExitCode::FAILURE
+        }
+    }
 }
 
 // Matched by the GNOME extension, which positions the window by its edges.
@@ -799,6 +835,16 @@ fn show_apps(state: &Rc<UiState>, query: &str, files: Vec<FileMatch>) {
         for action in available_actions(state)
             .into_iter()
             .filter(|_| wants(Category::Actions))
+            // Volume and brightness are commands to type or say, not rows to browse.
+            .filter(|action| {
+                !matches!(
+                    action,
+                    SystemAction::VolumeDown
+                        | SystemAction::VolumeUp
+                        | SystemAction::BrightnessDown
+                        | SystemAction::BrightnessUp
+                )
+            })
         {
             if action.keywords().iter().any(|keyword| {
                 keyword.contains(needle) || action.title().to_lowercase().contains(needle)

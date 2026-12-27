@@ -169,6 +169,15 @@ impl Playback {
     }
 }
 
+/// Reads text aloud for the desktop, until it ends or `stop` is set.
+pub fn say(text: &str, stop: &std::sync::atomic::AtomicBool) -> Result<(), &'static str> {
+    let mut playback = synthesize(text)?;
+    while !stop.load(std::sync::atomic::Ordering::Relaxed) && playback.advance()? {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    Ok(())
+}
+
 #[derive(Clone, Default)]
 pub struct Speech(Rc<RefCell<Option<Playback>>>);
 

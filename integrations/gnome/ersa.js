@@ -29,12 +29,29 @@ export function transform(task, text, cancellable, done) {
     });
 }
 
+// Continues a conversation; done gets the reply and its (title, address)
+// sources, or null and why not. Nothing is said after the caller cancels.
+export function converse(history, cancellable, done) {
+    call('Chat', new GLib.Variant('(a(ss))', [history]), cancellable, (bus, result) => {
+        try {
+            const [reply, sources] = bus.call_finish(result).recursiveUnpack();
+            done(reply, sources);
+        } catch (error) {
+            if (cancellable.is_cancelled())
+                return;
+            Gio.DBusError.strip_remote_error(error);
+            done(null, [], error.message);
+        }
+    });
+}
+
 // Says who will answer, so that "on this device" is only claimed when true.
-export function caption(label, prefix) {
+export function caption(label, prefix = '') {
     call('GetStatus', null, null, (bus, result) => {
         try {
             const [status] = bus.call_finish(result).recursiveUnpack();
-            label.text = `${prefix} · ${status.Online ? 'sent to ChatGPT' : 'on this device'}`;
+            const where = status.Online ? 'sent to ChatGPT' : 'on this device';
+            label.text = prefix ? `${prefix} · ${where}` : where[0].toUpperCase() + where.slice(1);
         } catch {
             label.text = prefix;
         }

@@ -24,6 +24,7 @@ const vertical = Clutter.Orientation.VERTICAL;
 // Lets Ersa Search ask for a widget. It is served from GNOME Shell's own bus name.
 const WIDGETS = `<node><interface name="org.ersa.Widgets1">
   <method name="Make"><arg type="s" direction="in"/><arg type="s" direction="out"/></method>
+  <method name="Add"><arg type="s" direction="in"/><arg type="s" direction="out"/></method>
 </interface></node>`;
 
 function wrapped(styleClass, text = '') {
@@ -234,6 +235,17 @@ export class Intelligence {
             this.answer.text = problem;
             this.fit();
         });
+    }
+
+    // A widget already written out, by ChatGPT or another app. It is checked like any other.
+    AddAsync([source], invocation) {
+        try {
+            const {title, blocks, accent} = JSON.parse(source);
+            this.addWidget({title, blocks, accent});
+            invocation.return_value(new GLib.Variant('(s)', [String(title)]));
+        } catch (error) {
+            invocation.return_dbus_error('org.ersa.Widgets1.Failed', error.message);
+        }
     }
 
     MakeAsync([wish], invocation) {

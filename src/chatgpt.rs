@@ -538,6 +538,8 @@ fn refusal(status: u16, code: &str) -> String {
 pub struct Answer {
     pub text: String,
     pub sources: Vec<(String, String)>,
+    // What the model produced, to hand back if it called a tool.
+    items: Vec<Value>,
 }
 
 /// Search shows plain text and lists sources itself, so inline citations and emphasis are taken out.
@@ -590,6 +592,7 @@ fn read_stream(status: u16, body: &str) -> Result<Answer, String> {
     }
     let mut text = String::new();
     let mut sources = Vec::new();
+    let mut items = Vec::new();
     for event in body
         .lines()
         .filter_map(|line| line.strip_prefix("data:"))
@@ -599,11 +602,15 @@ fn read_stream(status: u16, body: &str) -> Result<Answer, String> {
             "response.output_text.delta" => {
                 text.push_str(event["delta"].as_str().unwrap_or_default())
             }
-            "response.output_item.done" => cite(&event["item"], &mut sources),
+            "response.output_item.done" => {
+                cite(&event["item"], &mut sources);
+                items.push(event["item"].clone());
+            }
             "response.completed" => {
                 return Ok(Answer {
                     text: plain(&text),
                     sources,
+                    items,
                 });
             }
             "response.failed" | "response.incomplete" | "error" => {
@@ -620,8 +627,14 @@ fn read_stream(status: u16, body: &str) -> Result<Answer, String> {
 }
 
 /// Answers chat messages, the shape the local model takes, so callers need not know which is answering. With `web`, ChatGPT
-/// may search for itself; an account or model that does not allow that answers without.
-pub fn complete(messages: &[Value], web: bool, stop: impl Fn() -> bool) -> Result<Answer, String> {
+/// may search for itself; an account or model that does not allow that answers without. With `tools`, it may also act on
+/// this computer through them.
+pub fn complete(
+    messages: &[Value],
+    web: bool,
+    tools: &[(&str, &str, Value)],
+    stop: impl Fn() -> bool,
+) -> Result<Answer, String> {
     let (system, input): (Vec<&Value>, Vec<&Value>) = messages
         .iter()
         .partition(|message| message["role"] == "system");
@@ -629,40 +642,74 @@ pub fn complete(messages: &[Value], web: bool, stop: impl Fn() -> bool) -> Resul
         .iter()
         .filter_map(|m| m["content"].as_str())
         .collect();
-    let mut body = json!({
-        "model": model(),
-        "instructions": instructions.join("\n"),
-        "input": input,
-        "store": false,
-        "stream": true,
-    });
+    let mut input: Vec<Value> = input.into_iter().cloned().collect();
+    let mut offered: Vec<Value> = tools
+        .iter()
+        .map(|(name, description, schema)| {
+            json!({"type": "function", "name": name, "description": description, "parameters": schema, "strict": false})
+        })
+        .collect();
     if web {
-        body["tools"] = json!([{"type": "web_search"}]);
+        offered.push(json!({"type": "web_search"}));
     }
-    let headers = [
-        format!("Authorization: Bearer {}", access_token()?),
-        "Content-Type: application/json".into(),
-    ];
-    let send = |body: &Value| {
-        http(
+    // A few rounds of tool use are plenty.
+    for _ in 0..5 {
+        let mut body = json!({
+            "model": model(),
+            "instructions": instructions.join("\n"),
+            "input": input,
+            "store": false,
+            "stream": true,
+            // Lets a tool's result be handed back without the server remembering anything.
+            "include": ["reasoning.encrypted_content"],
+        });
+        if !offered.is_empty() {
+            body["tools"] = offered.clone().into();
+        }
+        let response = http(
             &format!("{API}/responses"),
-            &headers,
+            &[
+                format!("Authorization: Bearer {}", access_token()?),
+                "Content-Type: application/json".into(),
+            ],
             Some(&body.to_string()),
             120,
             &stop,
-        )
-    };
-    let mut response = send(&body)?;
-    if web
-        && matches!(response.status, 400 | 403)
-        && response.body.contains("unsupported_capability")
-    {
-        if let Some(body) = body.as_object_mut() {
-            body.remove("tools");
+        )?;
+        let searching = offered.iter().any(|tool| tool["type"] == "web_search");
+        if searching
+            && matches!(response.status, 400 | 403)
+            && response.body.contains("unsupported_capability")
+        {
+            offered.retain(|tool| tool["type"] != "web_search");
+            continue;
         }
-        response = send(&body)?;
+        let answer = read_stream(response.status, &response.body)?;
+        let calls: Vec<Value> = answer
+            .items
+            .iter()
+            .filter(|item| item["type"] == "function_call")
+            .cloned()
+            .collect();
+        if calls.is_empty() {
+            return Ok(answer);
+        }
+        input.extend(answer.items);
+        for call in calls {
+            let name = call["name"].as_str().unwrap_or_default();
+            let arguments: Value = serde_json::from_str(call["arguments"].as_str().unwrap_or("{}"))
+                .unwrap_or_default();
+            let known = tools.iter().any(|(tool, ..)| *tool == name);
+            let output = if known && !stop() {
+                crate::tools::call(name, &arguments)
+                    .unwrap_or_else(|error| format!("Failed: {error}"))
+            } else {
+                "Not available.".to_owned()
+            };
+            input.push(json!({"type": "function_call_output", "call_id": call["call_id"], "output": output}));
+        }
     }
-    read_stream(response.status, &response.body)
+    Err("ChatGPT kept using tools without answering.".into())
 }
 
 #[cfg(test)]

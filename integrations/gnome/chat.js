@@ -1,0 +1,297 @@
+// A small chat with Ersa Intelligence: a round button at the left end of the
+// bar and a card above it. The conversation lasts until it is cleared or the
+// session ends, and is not written down.
+import Clutter from 'gi://Clutter';
+import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
+import Pango from 'gi://Pango';
+import Shell from 'gi://Shell';
+import St from 'gi://St';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import {cancel, caption, converse} from './ersa.js';
+
+const WIDTH = 360;
+const EDGE = 8;
+const vertical = Clutter.Orientation.VERTICAL;
+
+function wrapped(styleClass, text) {
+    const label = new St.Label({style_class: styleClass, text});
+    label.clutter_text.line_wrap = true;
+    label.clutter_text.line_wrap_mode = Pango.WrapMode.WORD_CHAR;
+    label.clutter_text.ellipsize = Pango.EllipsizeMode.NONE;
+    return label;
+}
+
+// Ersa's voice commands: the same Whisper and Piper as in Ersa Search. Closing
+// their input stops them.
+function voice(option, input, done) {
+    const local = GLib.build_filenamev([GLib.get_home_dir(), '.local/bin/ersa-search']);
+    const program = GLib.file_test(local, GLib.FileTest.IS_EXECUTABLE)
+        ? local : GLib.find_program_in_path('ersa-search') ?? local;
+    const process = Gio.Subprocess.new([program, option], Gio.SubprocessFlags.STDIN_PIPE |
+        Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE);
+    const pipe = process.get_stdin_pipe();
+    if (input) {
+        pipe.write_all(new TextEncoder().encode(`${input.replace(/\s+/g, ' ')}\n`), null);
+        pipe.flush(null);
+    }
+    // Not communicate(): that would close the input at once, which means stop.
+    const read = stream => new Gio.DataInputStream({base_stream: stream});
+    const out = read(process.get_stdout_pipe());
+    const err = read(process.get_stderr_pipe());
+    process.wait_async(null, () => {
+        const [words] = out.read_upto('', 0, null);
+        const [complaint] = err.read_upto('', 0, null);
+        done(process.get_successful() ? (words ?? '').trim() : null,
+            (complaint ?? '').trim().split('\n').pop());
+    });
+    return () => pipe.close(null);
+}
+
+const SUGGESTIONS = [
+    ['Explain something simply', 'Explain simply: '],
+    ['Draft a short message', 'Draft a short message to '],
+    ['Help with a Linux command', 'Which command do I use to '],
+];
+
+export class Chat {
+    // design(wish, cancellable, done) makes a desktop widget.
+    constructor(path, design) {
+        this.design = design;
+        this.history = [];
+        this.stops = {};
+        this.path = path;
+        const mark = Gio.icon_new_for_string(`${path}/icons/ersa-mark.svg`);
+        this.button = new St.Button({style_class: 'ersa-chat-button', can_focus: true,
+            accessible_name: 'Chat with Ersa', y_align: Clutter.ActorAlign.CENTER,
+            child: new St.Icon({gicon: mark, icon_size: 20})});
+        this.button.connect('clicked', () => this.toggle());
+
+        this.card = new St.BoxLayout({style_class: 'ersa-intel ersa-chat', orientation: vertical,
+            reactive: true, visible: false, width: WIDTH});
+        const top = new St.BoxLayout({style_class: 'ersa-chat-header'});
+        top.add_child(new St.Bin({style_class: 'ersa-chat-avatar', child: new St.Icon({gicon: mark, icon_size: 20}),
+            y_align: Clutter.ActorAlign.CENTER}));
+        const titles = new St.BoxLayout({orientation: vertical, x_expand: true, y_align: Clutter.ActorAlign.CENTER});
+        titles.add_child(new St.Label({style_class: 'ersa-chat-title', text: 'Ersa'}));
+        this.heading = new St.Label({style_class: 'ersa-chat-subtitle'});
+        titles.add_child(this.heading);
+        top.add_child(titles);
+        this.fresh = new St.Button({style_class: 'ersa-chat-round', can_focus: true, accessible_name: 'New chat',
+            child: new St.Icon({icon_name: 'edit-clear-all-symbolic', icon_size: 16}),
+            y_align: Clutter.ActorAlign.CENTER});
+        this.fresh.connect('clicked', () => this.clear());
+        top.add_child(this.fresh);
+        this.card.add_child(top);
+
+        this.welcome = new St.BoxLayout({style_class: 'ersa-chat-welcome', orientation: vertical,
+            y_expand: true, y_align: Clutter.ActorAlign.END});
+        this.welcome.add_child(new St.Label({style_class: 'ersa-chat-greeting', text: 'How can I help?'}));
+        for (const [name, start] of SUGGESTIONS) {
+            const chip = new St.Button({style_class: 'ersa-chat-chip', label: name, can_focus: true,
+                x_align: Clutter.ActorAlign.START});
+            chip.connect('clicked', () => {
+                this.entry.text = start;
+                this.entry.grab_key_focus();
+                this.entry.clutter_text.set_cursor_position(-1);
+            });
+            this.welcome.add_child(chip);
+        }
+        this.log = new St.BoxLayout({orientation: vertical, style_class: 'ersa-chat-log'});
+        this.scroll = new St.ScrollView({child: this.log, y_expand: true, visible: false});
+        const body = new St.BoxLayout({style_class: 'ersa-chat-body', orientation: vertical});
+        body.add_child(this.welcome);
+        body.add_child(this.scroll);
+        this.card.add_child(body);
+
+        const bar = new St.BoxLayout({style_class: 'ersa-chat-bar'});
+        this.entry = new St.Entry({style_class: 'ersa-chat-entry', can_focus: true, x_expand: true,
+            hint_text: 'Message Ersa', y_align: Clutter.ActorAlign.CENTER});
+        this.entry.clutter_text.connect('activate', () => this.send());
+        bar.add_child(this.entry);
+        this.microphone = new St.Icon({gicon: Gio.icon_new_for_string(`${path}/icons/ersa-microphone.svg`), icon_size: 20});
+        this.mic = new St.Button({style_class: 'ersa-chat-mic', child: this.microphone, can_focus: true,
+            accessible_name: 'Talk to Ersa', y_align: Clutter.ActorAlign.CENTER});
+        this.mic.connect('clicked', () => this.talk());
+        bar.add_child(this.mic);
+        this.card.add_child(bar);
+        this.card.connect('captured-event', (_, event) => this.filter(event));
+        // The card keeps its foot on the bar as the conversation grows.
+        this.card.connect('notify::height', () => this.place());
+        Main.layoutManager.addTopChrome(this.card);
+    }
+
+    toggle() {
+        if (this.card.visible) {
+            this.close();
+            return;
+        }
+        caption(this.heading);
+        this.card.show();
+        this.place();
+        this.grab = Main.pushModal(this.card, {actionMode: Shell.ActionMode.POPUP});
+        this.entry.grab_key_focus();
+    }
+
+    place() {
+        const monitor = Main.layoutManager.primaryMonitor;
+        if (monitor && this.card.visible)
+            this.card.set_position(monitor.x + EDGE, Main.layoutManager.panelBox.y - this.card.height - EDGE);
+    }
+
+    filter(event) {
+        const type = event.type();
+        if (type === Clutter.EventType.KEY_PRESS && event.get_key_symbol() === Clutter.KEY_Escape) {
+            this.close();
+            return Clutter.EVENT_STOP;
+        }
+        if ((type === Clutter.EventType.BUTTON_PRESS || type === Clutter.EventType.TOUCH_BEGIN) &&
+            !this.card.contains(global.stage.get_event_actor(event))) {
+            this.close();
+            return Clutter.EVENT_STOP;
+        }
+        return Clutter.EVENT_PROPAGATE;
+    }
+
+    // A message; pressing an answer copies it.
+    say(role, text) {
+        const label = wrapped(`ersa-chat-message ${role}`, text);
+        const bubble = new St.Button({child: label, can_focus: role === 'assistant',
+            x_align: role === 'user' ? Clutter.ActorAlign.END : Clutter.ActorAlign.START});
+        bubble.connect('clicked', () =>
+            St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, label.text));
+        this.log.add_child(bubble);
+        this.welcome.hide();
+        this.scroll.show();
+        this.follow();
+        return label;
+    }
+
+    follow() {
+        this.following ||= GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+            this.following = 0;
+            const adjustment = this.scroll.vadjustment;
+            adjustment.value = adjustment.upper;
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    // One press records, another stops; a pause stops it too. A spoken question
+    // is answered aloud.
+    talk() {
+        if (this.stops.speaking) {
+            this.hush();
+            return;
+        }
+        if (this.stops.listening) {
+            this.stops.listening();
+            return;
+        }
+        if (this.cancellable)
+            return;
+        this.entry.hint_text = 'Listening…';
+        this.mic.add_style_class_name('recording');
+        const turn = this.turn = {};
+        this.stops.listening = voice('--listen', null, (words, problem) => {
+            // Cleared or closed meanwhile.
+            if (turn !== this.turn)
+                return;
+            this.stops.listening = null;
+            this.mic.remove_style_class_name('recording');
+            this.entry.hint_text = 'Message Ersa';
+            if (!words) {
+                this.entry.hint_text = problem || 'No speech detected';
+                return;
+            }
+            this.entry.text = words;
+            this.send(true);
+        });
+    }
+
+    hush() {
+        this.stops.speaking?.();
+        this.stops.speaking = null;
+        this.mic.remove_style_class_name('speaking');
+    }
+
+    send(spoken = false) {
+        const text = this.entry.text.trim();
+        // One answer at a time.
+        if (!text || this.cancellable)
+            return;
+        this.entry.text = '';
+        this.history.push(['user', text]);
+        this.say('user', text);
+        const answer = this.say('assistant', 'Thinking…');
+        const cancellable = this.cancellable = new Gio.Cancellable();
+        // Widgets are designed the same way wherever they are asked for.
+        const wish = text.match(/^(?:please )?(?:make|create|add)\b(.*?)\bwidget\b(.*)$/i);
+        const widget = wish && `${wish[1].replace(/^\s*(me\s+)?(an?\s+)?(new\s+)?/i, '')} ${
+            wish[2].replace(/^\s*(for|of|with|showing|that shows|to)\b/i, '')}`.trim();
+        const ask = widget
+            ? done => this.design(widget, cancellable, (title, problem) =>
+                done(title && `Added “${title}” to your desktop.`, [], problem))
+            : done => converse(this.history.slice(-12), cancellable, done);
+        ask((reply, sources, problem) => {
+            if (cancellable.is_cancelled())
+                return;
+            this.cancellable = null;
+            if (problem) {
+                this.history.pop();
+                answer.text = problem;
+            } else {
+                this.history.push(['assistant', reply]);
+                answer.text = sources.length
+                    ? `${reply}\n\n${sources.map(([title]) => title).join(' · ')}` : reply;
+                if (spoken && this.card.visible) {
+                    const turn = this.turn;
+                    this.mic.add_style_class_name('speaking');
+                    this.stops.speaking = voice('--say', reply, () => {
+                        if (turn === this.turn)
+                            this.hush();
+                    });
+                }
+            }
+            this.follow();
+        });
+    }
+
+    silence() {
+        this.turn = null;
+        this.stops.listening?.();
+        this.stops.listening = null;
+        this.mic.remove_style_class_name('recording');
+        this.entry.hint_text = 'Message Ersa';
+        this.hush();
+    }
+
+    clear() {
+        this.silence();
+        cancel(this.cancellable);
+        this.cancellable = null;
+        this.history = [];
+        this.log.destroy_all_children();
+        this.scroll.hide();
+        this.welcome.show();
+        this.entry.grab_key_focus();
+    }
+
+    close() {
+        if (!this.card.visible)
+            return;
+        this.silence();
+        Main.popModal(this.grab);
+        this.grab = null;
+        this.card.hide();
+    }
+
+    destroy() {
+        this.close();
+        cancel(this.cancellable);
+        if (this.following)
+            GLib.Source.remove(this.following);
+        Main.layoutManager.removeChrome(this.card);
+        this.card.destroy();
+        this.button.destroy();
+    }
+}

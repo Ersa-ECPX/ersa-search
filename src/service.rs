@@ -37,6 +37,10 @@ const XML: &str = r#"<node>
       <arg name="kind" type="s" direction="out"/><arg name="reply" type="s" direction="out"/>
       <arg name="sources" type="a(ss)" direction="out"/>
     </method>
+    <method name="Chat">
+      <arg name="history" type="a(ss)" direction="in"/>
+      <arg name="reply" type="s" direction="out"/><arg name="sources" type="a(ss)" direction="out"/>
+    </method>
     <method name="Cancel"/>
     <signal name="Changed"/>
   </interface>
@@ -551,7 +555,7 @@ impl Service {
                 }
                 finish(invocation, Ok(None));
             }
-            "Transform" | "Ask" => {
+            "Transform" | "Ask" | "Chat" => {
                 if !ready() {
                     finish(invocation, Err("Set up Ersa Intelligence first.".into()));
                     return;
@@ -560,9 +564,20 @@ impl Service {
                 self.waiting.borrow_mut().insert(sender, cancel);
                 let service = self.clone();
                 let ask = method == "Ask";
+                let chat = method == "Chat";
                 glib::spawn_future_local(async move {
                     let work = async {
-                        if ask {
+                        if chat {
+                            let (turns,) = parameters
+                                .get::<(Vec<(String, String)>,)>()
+                                .ok_or("Bad arguments.")?;
+                            let none: Vec<(String, String)> = Vec::new();
+                            Ok(match service.intelligence.converse(turns).await? {
+                                Reply::Answer(text) => (text, none).to_variant(),
+                                Reply::WebAnswer(text, sources) => (text, sources).to_variant(),
+                                Reply::Proposal(_) => return Err("Unexpected response.".into()),
+                            })
+                        } else if ask {
                             let (text, actions) = parameters
                                 .get::<(String, Vec<String>)>()
                                 .ok_or("Bad arguments.")?;

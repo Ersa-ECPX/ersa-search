@@ -213,6 +213,27 @@ by you; **Sign Out** revokes them.
 directory. Deck reads such manifests and draws the page each service describes
 through `org.ersa.Deck.Provider1` (`Describe`, `Set`, `Run`, `Changed`).
 
+## Chat
+
+The round button at the left end of the bar opens a small chat. It uses
+whichever answers elsewhere: the model on this computer, or your ChatGPT plan
+(which may also search the web). The chat is not saved; **Clear** or logging out
+forgets it. Press an answer to copy it.
+
+## Tools and MCP
+
+The chat can set volume and brightness, control media, open apps, switch Do Not
+Disturb and dark style, and add widgets. Plain commands such as "volume up" work
+with either model; freer requests need ChatGPT. Nothing can run a command or
+touch a file.
+
+Other apps can use the same tools through MCP, with `ersa-search --mcp` as a
+stdio server:
+
+```json
+{"mcpServers": {"ersa": {"command": "ersa-search", "args": ["--mcp"]}}}
+```
+
 ## Desktop widgets
 
 Widgets sit on the wallpaper; drag one to move it, right-click to remove it.

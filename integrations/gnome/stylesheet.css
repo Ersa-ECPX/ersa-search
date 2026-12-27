@@ -264,6 +264,36 @@
 .ersa-intel-answer { font-size: 13px; }
 .ersa-intel-entry { min-height: 32px; border-radius: 4px; padding: 0 12px; font-size: 13px; }
 
+.ersa-chat-button { width: 32px; height: 32px; border-radius: 16px; margin-right: 4px;
+  background-color: rgba(255,255,255,0.17); }
+.ersa-chat-button:hover, .ersa-chat-button:focus { background-color: rgba(255,255,255,0.3); }
+.ersa-intel.ersa-chat { border-radius: 16px; padding: 12px; spacing: 12px; }
+.ersa-chat-header { spacing: 12px; }
+.ersa-chat-avatar { width: 36px; height: 36px; border-radius: 18px; background-color: #1b2628;
+  border: 1px solid rgba(233,163,75,0.6); }
+.ersa-chat-title { font-size: 14px; font-weight: 600; }
+.ersa-chat-subtitle { font-size: 12px; color: rgba(255,255,255,0.56); }
+.ersa-chat-round { width: 32px; height: 32px; border-radius: 16px; }
+.ersa-chat-round:hover, .ersa-chat-round:focus { background-color: rgba(255,255,255,0.12); }
+.ersa-chat-body { height: 360px; }
+.ersa-chat-welcome { spacing: 8px; padding: 0 4px; }
+.ersa-chat-greeting { font-size: 24px; font-weight: 300; margin-bottom: 8px; }
+.ersa-chat-chip { padding: 8px 12px; border-radius: 16px; font-size: 13px;
+  background-color: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.12); }
+.ersa-chat-chip:hover, .ersa-chat-chip:focus { background-color: rgba(255,255,255,0.16); }
+.ersa-chat-log { spacing: 8px; padding: 4px; }
+.ersa-chat-message { font-size: 13px; padding: 8px 12px; border-radius: 16px; max-width: 272px; }
+.ersa-chat-message.user { background-color: #e9a34b; color: #1b2628; border-radius: 16px 16px 4px 16px; }
+.ersa-chat-message.assistant { background-color: rgba(255,255,255,0.1); border-radius: 16px 16px 16px 4px; }
+.ersa-chat-bar { spacing: 8px; padding: 4px 4px 4px 16px; border-radius: 24px;
+  background-color: rgba(0,0,0,0.24); border: 1px solid rgba(255,255,255,0.12); }
+.ersa-chat-entry, .ersa-chat-entry:focus { min-height: 32px; padding: 0; font-size: 14px;
+  background-color: transparent; border: none; box-shadow: none; }
+.ersa-chat-mic { width: 36px; height: 36px; border-radius: 18px; background-color: #ff595d; }
+.ersa-chat-mic:hover, .ersa-chat-mic:focus { background-color: #ff7073; }
+.ersa-chat-mic.recording { box-shadow: 0 0 0 4px rgba(255,89,93,0.32); }
+.ersa-chat-mic.speaking { box-shadow: 0 0 0 4px rgba(233,163,75,0.4); }
+
 /* One soft shadow under everything that floats. */
 .ersa-widget, .ersa-center, .ersa-control.quick-settings, .ersa-menu .popup-menu-content, .ersa-widget-card,
 .quick-toggle-menu, #notification-container .notification-banner, .osd-window {

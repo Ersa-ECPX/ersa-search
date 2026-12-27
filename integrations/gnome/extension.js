@@ -6,6 +6,7 @@ import St from 'gi://St';
 import {Extension, InjectionManager} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as Mpris from 'resource:///org/gnome/shell/ui/mpris.js';
+import {Chat} from './chat.js';
 import {MediaWidget, transport} from './media.js';
 import {DesktopWidgets} from './widgets.js';
 import {Intelligence} from './intelligence.js';
@@ -67,10 +68,12 @@ export default class ErsaDock extends Extension {
         this.media.add_child(this.wave.actor);
         const row = new St.BoxLayout({style_class: 'ersa-media-row', x_expand: true});
         this.media.add_child(row);
-        // The left end of the bar: the Ersa menu, the phone, then the player.
+        // The left end of the bar: the chat, the Ersa menu, the phone, then the player.
         this.phone = new Phone();
         this.start = new St.BoxLayout({style_class: 'ersa-start', y_align: center});
         this.ersa = new ErsaMenu(this.path, () => this.openPreferences());
+        this.chat = new Chat(this.path, (...args) => this.intelligence.design(...args));
+        this.start.add_child(this.chat.button);
         this.start.add_child(this.ersa.actor);
         this.settings.bind('show-ersa-menu', this.ersa.actor, 'visible', Gio.SettingsBindFlags.DEFAULT);
         this.start.add_child(this.phone.actor);
@@ -139,9 +142,9 @@ export default class ErsaDock extends Extension {
             () => [this.widget.card, this.center.card, menu.box, this.ersa.menu.box, ...popups().map(popup => popup._hbox),
                 // The lists the tiles open take the panel's colour too.
                 ...menu._grid.get_children().map(item => item.menu?.box).filter(box => box),
-                ...(this.intelligence ? [this.intelligence.card] : []), ...Main.messageTray._bannerBin.get_children()],
+                ...(this.intelligence ? [this.intelligence.card] : []), this.chat.card, ...Main.messageTray._bannerBin.get_children()],
             () => this.widget.actor.visible || this.center.actor.visible || menu.isOpen || this.ersa.menu.isOpen ||
-                popups().some(popup => popup.visible) || this.intelligence?.card.visible ||
+                popups().some(popup => popup.visible) || this.intelligence?.card.visible || this.chat.card.visible ||
                 [...this.windows].some(window => this.isLauncher(window)) || Main.messageTray._bannerBin.get_n_children() > 0);
         this.desktop = new DesktopWidgets(this.settings, this.phone);
         this.intelligence = new Intelligence(this.settings, spec => this.desktop.create(spec));
@@ -150,7 +153,8 @@ export default class ErsaDock extends Extension {
         Main.messageTray._bannerBin.connectObject('child-added', () => this.tint.apply(), this.bar);
         this.layout();
         this.visibility = new Visibility(this.settings,
-            () => this.dock.menuOpen || this.widget.actor.visible || this.center.actor.visible || !!Main.panel.menuManager.activeMenu);
+            () => this.dock.menuOpen || this.widget.actor.visible || this.center.actor.visible || this.chat.card.visible ||
+                !!Main.panel.menuManager.activeMenu);
         this.settings.connectObject('changed', (_, key) => {
             this.layout();
             if (key === 'visibility-mode')
@@ -363,6 +367,8 @@ export default class ErsaDock extends Extension {
         this.control.destroy();
         this.workspaces.destroy();
         this.tint.destroy();
+        this.chat.destroy();
+        this.chat = null;
         this.intelligence.destroy();
         this.desktop.destroy();
         this.intelligence = null;
