@@ -1,7 +1,7 @@
 // Ersa Intelligence from anywhere: select text in any application, press the
 // shortcut, and a small card offers what the local model can do with it. The
-// same card makes a desktop widget from a description. Nothing leaves the
-// computer.
+// same card makes a desktop widget from a description. The service decides
+// whether the model on this computer or ChatGPT answers.
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
@@ -11,7 +11,7 @@ import Shell from 'gi://Shell';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {countdown} from './dates.js';
-import {cancel, transform} from './ersa.js';
+import {cancel, caption, transform} from './ersa.js';
 
 const WIDTH = 360;
 const EDGE = 8;
@@ -20,6 +20,11 @@ const TASKS = [['summarize', 'Summarize'], ['proofread', 'Proofread'], ['shorten
 const TERMINALS = /term|ghostty|kitty|alacritty|console|konsole|foot|ptyxis/i;
 
 const vertical = Clutter.Orientation.VERTICAL;
+
+// Lets Ersa Search ask for a widget. It is served from GNOME Shell's own bus name.
+const WIDGETS = `<node><interface name="org.ersa.Widgets1">
+  <method name="Make"><arg type="s" direction="in"/><arg type="s" direction="out"/></method>
+</interface></node>`;
 
 function wrapped(styleClass, text = '') {
     const label = new St.Label({style_class: styleClass, text});
@@ -39,12 +44,15 @@ export class Intelligence {
     constructor(settings, addWidget) {
         this.settings = settings;
         this.addWidget = addWidget;
+        this.bus = Gio.DBusExportedObject.wrapJSObject(WIDGETS, this);
+        this.bus.export(Gio.DBus.session, '/org/ersa/Widgets');
         Main.wm.addKeybinding('intelligence-shortcut', settings, Meta.KeyBindingFlags.IGNORE_AUTOREPEAT,
             Shell.ActionMode.NORMAL, () => this.open());
 
         this.card = new St.BoxLayout({style_class: 'ersa-intel', orientation: vertical, reactive: true,
             visible: false, width: WIDTH});
-        this.card.add_child(new St.Label({style_class: 'ersa-micro', text: 'Ersa · on this device'}));
+        this.heading = new St.Label({style_class: 'ersa-micro', text: 'Ersa'});
+        this.card.add_child(this.heading);
         this.passage = new St.BoxLayout({orientation: vertical, style_class: 'ersa-intel-group'});
         this.preview = wrapped('ersa-intel-preview');
         this.passage.add_child(this.preview);
@@ -104,6 +112,7 @@ export class Intelligence {
     }
 
     show(text) {
+        caption(this.heading, 'Ersa');
         this.text = text;
         this.passage.visible = !!text;
         this.preview.text = text.length > 120 ? `${text.slice(0, 120).replace(/\s+/g, ' ')}…` : text.replace(/\s+/g, ' ');
@@ -175,19 +184,64 @@ export class Intelligence {
         });
     }
 
+    // A countdown is worked out here; anything else the model designs.
+    design(wish, cancellable, done) {
+        const finish = (spec, problem) => {
+            try {
+                if (problem)
+                    throw new Error(problem);
+                this.addWidget(spec);
+                done(spec.title);
+            } catch (error) {
+                done(null, error.message);
+            }
+        };
+        const dated = countdown(wish);
+        if (dated) {
+            finish(dated);
+            return;
+        }
+        transform('design', `Request: ${wish}`, cancellable, (output, problem) => {
+            let spec = null;
+            try {
+                spec = output && JSON.parse(output);
+            } catch {
+                problem = 'Could not read the widget.';
+            }
+            finish(spec, problem);
+        });
+    }
+
     makeWidget() {
         const wish = this.request.text.trim();
         if (!wish)
             return;
-        const dated = countdown(wish);
-        if (dated) {
-            this.addWidget(dated);
-            this.close();
-            return;
-        }
-        this.run('design', `Request: ${wish}`, output => {
-            this.addWidget(JSON.parse(output));
-            this.close();
+        this.cancel();
+        this.scroll.visible = true;
+        this.actions.visible = false;
+        this.answer.text = 'Thinking…';
+        this.fit();
+        const cancellable = this.cancellable = new Gio.Cancellable();
+        this.design(wish, cancellable, (title, problem) => {
+            // Closed or asked for something else in the meantime.
+            if (cancellable.is_cancelled())
+                return;
+            this.cancellable = null;
+            if (!problem) {
+                this.close();
+                return;
+            }
+            this.answer.text = problem;
+            this.fit();
+        });
+    }
+
+    MakeAsync([wish], invocation) {
+        this.design(wish.slice(0, 500), new Gio.Cancellable(), (title, problem) => {
+            if (problem)
+                invocation.return_dbus_error('org.ersa.Widgets1.Failed', problem);
+            else
+                invocation.return_value(new GLib.Variant('(s)', [title]));
         });
     }
 
@@ -227,6 +281,7 @@ export class Intelligence {
     }
 
     destroy() {
+        this.bus.unexport();
         this.close();
         if (this.pasting)
             GLib.Source.remove(this.pasting);

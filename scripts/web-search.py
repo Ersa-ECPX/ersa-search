@@ -3,48 +3,12 @@ import json
 import os
 import re
 from html import unescape
-from html.parser import HTMLParser
-from urllib.parse import parse_qs, quote, urlencode, urlsplit
+from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 import socket
 import ssl
 import sys
-
-
-class Results(HTMLParser):
-    def __init__(self):
-        super().__init__()
-        self.items = []
-        self.capture = None
-
-    def handle_starttag(self, tag, attrs):
-        attributes = dict(attrs)
-        classes = attributes.get("class", "").split()
-        if tag == "a" and "result__a" in classes:
-            url = attributes.get("href", "")
-            parsed = urlsplit(url)
-            if parsed.hostname in ("duckduckgo.com", "html.duckduckgo.com") and parsed.path == "/l/":
-                url = parse_qs(parsed.query).get("uddg", [""])[0]
-                parsed = urlsplit(url)
-            if parsed.scheme not in ("http", "https") or not parsed.hostname or parsed.username:
-                self.capture = None
-                return
-            self.capture = None
-            if len(self.items) < 5 and len(url) <= 2048:
-                self.items.append({"url": url, "title": "", "snippet": ""})
-                self.capture = "title"
-        elif "result__snippet" in classes and self.items:
-            self.capture = "snippet"
-
-    def handle_data(self, data):
-        if self.capture and self.items:
-            item = self.items[-1]
-            item[self.capture] = (item[self.capture] + data)[:600]
-
-    def handle_endtag(self, tag):
-        if tag in ("a", "div"):
-            self.capture = None
 
 
 def get(url, params, headers=None):
@@ -80,26 +44,37 @@ def wikipedia(query):
             for item in results if item.get("snippet")]
 
 
+def searxng(query, address):
+    page = get(address.rstrip("/") + "/search", {"q": query, "format": "json"}, {"Accept": "application/json"})
+    return [{"url": item["url"], "title": clean(item["title"]), "snippet": clean(item["content"])}
+            for item in json.loads(page).get("results", []) if item.get("title") and item.get("content")
+            and item.get("url", "").startswith(("http://", "https://"))][:5]
+
+
+def settings():
+    base = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
+    try:
+        with open(os.path.join(base, "ersa-search/search.json"), encoding="utf-8") as handle:
+            return json.load(handle)
+    except (OSError, ValueError):
+        return {}
+
+
 def main():
     query = sys.stdin.read(241).strip()
     if not query or len(query) > 240:
         raise ValueError("Invalid search query")
-    token = os.environ.get("BRAVE_SEARCH_API_KEY", "").strip()
-    if token:
-        print(json.dumps(brave(query, token)))
-        return
-    parser = Results()
-    try:
-        page = get("https://html.duckduckgo.com/html/", {"q": query}, {"Accept": "text/html"})
-        if "anomaly-modal" not in page and "challenge-form" not in page:
-            parser.feed(page)
-    except (HTTPError, TimeoutError):
-        pass
-    results = [item for item in parser.items if item["title"] and item["snippet"]]
-    if not results:
+    chosen = settings()
+    token = chosen.get("brave") or os.environ.get("BRAVE_SEARCH_API_KEY", "").strip()
+    # Search engines answer unattended requests with a challenge, so without an instance or a key there is only Wikipedia.
+    if chosen.get("searxng"):
+        results = searxng(query, chosen["searxng"])
+    elif token:
+        results = brave(query, token)
+    else:
         results = wikipedia(query)
-        if not results:
-            sys.exit("Web search unavailable and Wikipedia found no match.")
+    if not results:
+        sys.exit("No results. Add a SearXNG address or a Brave Search key to search the whole web.")
     print(json.dumps(results))
 
 

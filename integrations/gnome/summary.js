@@ -5,7 +5,7 @@ import Gio from 'gi://Gio';
 import Pango from 'gi://Pango';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
-import {cancel, transform} from './ersa.js';
+import {cancel, caption, transform} from './ersa.js';
 
 // The summarizer refuses more than 8 KiB.
 const LIMIT = 8000;
@@ -33,7 +33,8 @@ export class Summary {
     constructor() {
         this.actor = new St.BoxLayout({style_class: 'ersa-section ersa-digest',
             orientation: Clutter.Orientation.VERTICAL, visible: false});
-        this.actor.add_child(new St.Label({style_class: 'ersa-caption', text: 'Ersa summary · on this device'}));
+        this.heading = new St.Label({style_class: 'ersa-caption', text: 'Ersa summary'});
+        this.actor.add_child(this.heading);
         this.text = new St.Label({style_class: 'ersa-summary'});
         this.text.clutter_text.line_wrap = true;
         this.text.clutter_text.line_wrap_mode = Pango.WrapMode.WORD_CHAR;
@@ -46,6 +47,7 @@ export class Summary {
         if (!input || this.cancellable)
             return;
         this.actor.show();
+        caption(this.heading, 'Ersa summary');
         this.text.text = 'Summarizing…';
         const cancellable = this.cancellable = new Gio.Cancellable();
         transform('summarize', input, cancellable, (output, problem) => {

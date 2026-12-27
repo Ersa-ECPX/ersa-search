@@ -34,7 +34,28 @@ impl Drop for Playback {
     }
 }
 
+/// What is worth reading aloud: no addresses or markup, and only as many whole sentences as stay brief.
+fn spoken(text: &str) -> String {
+    let words: Vec<&str> = text
+        .split_whitespace()
+        .filter(|word| !word.contains("://"))
+        .map(|word| word.trim_matches(['*', '`', '#', '|']))
+        .filter(|word| !word.is_empty() && *word != "-")
+        .collect();
+    let mut brief = String::new();
+    for word in words {
+        brief.push_str(word);
+        brief.push(' ');
+        let ended = word.ends_with(['.', '!', '?']);
+        if (brief.len() > 400 && ended) || brief.len() > 700 {
+            break;
+        }
+    }
+    brief.trim_end().to_owned()
+}
+
 fn synthesize(text: &str) -> Result<Playback, &'static str> {
+    let text = &spoken(text);
     let data = glib::user_data_dir().join("ersa-search");
     let model = std::env::var_os("ERSA_PIPER_MODEL")
         .map(PathBuf::from)
@@ -199,5 +220,19 @@ impl Speech {
             }
             glib::ControlFlow::Break
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::spoken;
+
+    #[test]
+    fn speech_is_brief_and_plain() {
+        assert_eq!(
+            spoken("## Kernel\n- **7.3** is out: https://kernel.org"),
+            "Kernel 7.3 is out:"
+        );
+        assert!(spoken(&"This is a sentence. ".repeat(200)).len() < 430);
     }
 }

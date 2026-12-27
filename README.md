@@ -191,30 +191,21 @@ use the native Code action. The global path uses separate insertion
 and deletion operations. It skips password fields and checks the selection
 again before applying the result.
 
-**Web search**, on the Search page, lets Qwen decide when to look up current
-information. It is enabled by default. Ersa sends a short generated query
-to DuckDuckGo, then uses the returned snippets locally and displays source
-links. Switch it off to keep questions offline. Editor summaries always use
-the local model. The web lookup cannot trigger desktop actions. Queries about
-recent news, weather, and other time-sensitive facts also trigger a lookup
-directly. To request a lookup explicitly, type `ask search the web for …`.
+**Web search**, on the Search page, lets the model look up current information
+and lists the source links. Search engines refuse unattended requests, so to
+search the whole web set a **SearXNG address** (the instance must allow JSON
+results: add `json` to `search.formats` in its `settings.yml`) or a **Brave
+Search API key**. With neither, only Wikipedia is searched. Switch it off to
+keep questions offline. Text actions on a selection never use the web.
 
+## ChatGPT instead of a local model
 
-When DuckDuckGo returns a verification challenge or no results, Ersa uses
-Wikipedia's public search API. Those answers are marked “Wikipedia only”.
-For general web search via the Brave Search API, set `BRAVE_SEARCH_API_KEY`
-in the launcher's environment before starting Ersa. This selects Brave in
-place of DuckDuckGo. The key is sent in the API header, never to the model.
-
-## Login screen
-
-`sudo ./scripts/install-gdm.sh [wallpaper]` gives GDM the lock screen's layout.
-It is installed system-wide and shows after a reboot. To undo it, run the same
-script with `--remove`; from a broken login screen, use Ctrl+Alt+F3 first. For an
-image build, set `DESTDIR` and run `dconf update` inside the image.
-
-The cards and clock use Adwaita Sans, GNOME's build of Inter. The script also
-sets the greeter's system font to Inter (`inter-font` on Arch).
+On the **ChatGPT** page, **Continue with ChatGPT** signs in through your
+browser, so a Plus or Pro plan can answer in place of the local model. It is
+off until you choose it. While it is on, what you select or ask (including
+notifications you ask Ersa to summarize) is sent to OpenAI, and the desktop
+says so. Tokens are kept in `~/.config/ersa-search/chatgpt.json`, readable only
+by you; **Sign Out** revokes them.
 
 ## A page in Deck
 
@@ -226,7 +217,8 @@ through `org.ersa.Deck.Provider1` (`Describe`, `Set`, `Run`, `Changed`).
 
 Widgets sit on the wallpaper; drag one to move it, right-click to remove it.
 Besides the built-in ones, **Super+E** (or **New Ersa Widget…** on the desktop's
-menu) makes one from a description. Widgets can also be written by hand, one
+menu) makes one from a description, and so does asking Search, for example
+"make a widget for the time in Tokyo". Widgets can also be written by hand, one
 JSON file each in `~/.config/ersa-search/widgets/`:
 
     {"title": "Year", "accent": false, "blocks": [

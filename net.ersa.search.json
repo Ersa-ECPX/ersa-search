@@ -1,0 +1,49 @@
+{
+    "id": "net.ersa.search",
+    "runtime": "org.gnome.Platform",
+    "runtime-version": "50",
+    "sdk": "org.gnome.Sdk",
+    "sdk-extensions": ["org.freedesktop.Sdk.Extension.rust-stable"],
+    "command": "launch",
+    "finish-args": [
+        "--talk-name=org.freedesktop.Flatpak"
+    ],
+    "build-options": {
+        "append-path": "/usr/lib/sdk/rust-stable/bin",
+        "build-args": ["--share=network"],
+        "env": {
+            "CARGO_HOME": "/run/build/ersa-search/cargo"
+        }
+    },
+    "modules": [
+        {
+            "name": "ersa-search",
+            "buildsystem": "simple",
+            "build-commands": [
+                "cargo build --release --locked",
+                "install -Dm755 target/release/ersa-search /app/bin/ersa-search",
+                "install -Dm755 flatpak/launch /app/bin/launch",
+                "install -Dm755 flatpak/ersa-host /app/libexec/ersa-host",
+                "install -d /app/share/ersa-search/extensions/search@ersa.dev/icons /app/share/ersa-search/extensions/search@ersa.dev/schemas",
+                "install -m644 integrations/gnome/metadata.json integrations/gnome/*.js integrations/gnome/stylesheet.css /app/share/ersa-search/extensions/search@ersa.dev/",
+                "install -m644 integrations/gnome/icons/*.svg /app/share/ersa-search/extensions/search@ersa.dev/icons/",
+                "install -m644 integrations/gnome/schemas/*.gschema.xml /app/share/ersa-search/extensions/search@ersa.dev/schemas/",
+                "glib-compile-schemas /app/share/ersa-search/extensions/search@ersa.dev/schemas",
+                "install -d /app/share/ersa-search/extensions/lock@ersa.dev/icons",
+                "install -m644 integrations/gnome-lock/*.* /app/share/ersa-search/extensions/lock@ersa.dev/",
+                "for name in music-note skip-back play pause skip-forward arrow; do install -m644 integrations/gnome/icons/ersa-$name-symbolic.svg /app/share/ersa-search/extensions/lock@ersa.dev/icons/; done",
+                "install -d /app/share/ersa-search/icon-theme && cp -r data/icon-theme/. /app/share/ersa-search/icon-theme/",
+                "install -Dm755 -t /app/share/ersa-search/scripts scripts/setup-intelligence.sh scripts/setup-piper.sh",
+                "install -m644 scripts/piper-service.py /app/share/ersa-search/scripts/",
+                "install -Dm644 -t /app/share/ersa-search/systemd data/systemd/ersa-piper.*",
+                "install -Dm644 -t /app/share/ersa-search data/intelligence.page.json data/org.ersa.Intelligence1.service",
+                "install -Dm644 data/net.ersa.search.desktop /app/share/applications/net.ersa.search.desktop",
+                "sed -i 's/^Exec=.*/Exec=launch/; s/^Icon=.*/Icon=net.ersa.search/' /app/share/applications/net.ersa.search.desktop",
+                "install -Dm644 data/icons/search.svg /app/share/icons/hicolor/scalable/apps/net.ersa.search.svg"
+            ],
+            "sources": [
+                {"type": "dir", "path": ".", "skip": ["target"]}
+            ]
+        }
+    ]
+}

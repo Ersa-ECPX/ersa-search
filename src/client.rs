@@ -1,5 +1,5 @@
 //! The launcher's side of `org.ersa.Intelligence1`.
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 
 use glib::variant::ToVariant;
 
@@ -10,11 +10,17 @@ thread_local! {
     // Kept current by the service's Changed signal, so nothing has to wait for the bus while drawing.
     static READY: Cell<bool> = const { Cell::new(false) };
     static BOTTOM_RIGHT: Cell<bool> = const { Cell::new(false) };
+    static MODEL: RefCell<String> = const { RefCell::new(String::new()) };
 }
 
 /// Whether Intelligence has been set up and switched on.
 pub fn enabled() -> bool {
     READY.get()
+}
+
+/// The name of what answers.
+pub fn model() -> String {
+    MODEL.with_borrow(Clone::clone)
 }
 
 pub fn bottom_right() -> bool {
@@ -53,6 +59,13 @@ fn refresh() {
         };
         let status = glib::VariantDict::new(Some(&reply.child_value(0)));
         READY.set(status.lookup::<bool>("Ready").ok().flatten() == Some(true));
+        MODEL.set(
+            status
+                .lookup::<String>("Model")
+                .ok()
+                .flatten()
+                .unwrap_or_default(),
+        );
         BOTTOM_RIGHT.set(status.lookup::<bool>("BottomRight").ok().flatten() == Some(true));
     });
 }
@@ -93,6 +106,29 @@ pub async fn transform(task: &str, text: String) -> Result<String, String> {
         .get::<(String,)>()
         .map(|(result,)| result)
         .ok_or_else(|| "Could not read the reply.".into())
+}
+
+/// Has the desktop make a widget; returns its title.
+pub async fn widget(wish: String) -> Result<String, String> {
+    let bus = bus().ok_or("There is no session bus.")?;
+    bus.call_future(
+        Some("org.gnome.Shell"),
+        "/org/ersa/Widgets",
+        "org.ersa.Widgets1",
+        "Make",
+        Some(&(wish,).to_variant()),
+        None,
+        gio::DBusCallFlags::NONE,
+        660_000,
+    )
+    .await
+    .map_err(|mut error| {
+        gio::DBusError::strip_remote_error(&mut error);
+        error.message().to_owned()
+    })?
+    .get::<(String,)>()
+    .map(|(title,)| title)
+    .ok_or_else(|| "Could not add the widget.".into())
 }
 
 /// Stops the service working on what was asked.

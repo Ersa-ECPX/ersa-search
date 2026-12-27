@@ -29,6 +29,18 @@ export function transform(task, text, cancellable, done) {
     });
 }
 
+// Says who will answer, so that "on this device" is only claimed when true.
+export function caption(label, prefix) {
+    call('GetStatus', null, null, (bus, result) => {
+        try {
+            const [status] = bus.call_finish(result).recursiveUnpack();
+            label.text = `${prefix} · ${status.Online ? 'sent to ChatGPT' : 'on this device'}`;
+        } catch {
+            label.text = prefix;
+        }
+    });
+}
+
 // Stops the service working on what was asked.
 export function cancel(cancellable) {
     if (!cancellable)

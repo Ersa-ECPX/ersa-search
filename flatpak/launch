@@ -1,0 +1,5 @@
+#!/bin/sh
+# Inside the sandbox. Search, the desktop extension and Intelligence belong to the host, so the Flatpak only delivers their
+# files and starts them there.
+app=$(sed -n 's/^app-path=//p' /.flatpak-info)
+exec flatpak-spawn --host "$app/libexec/ersa-host" "$app" "$@"

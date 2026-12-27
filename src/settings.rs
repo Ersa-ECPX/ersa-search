@@ -55,6 +55,46 @@ pub fn set_flag(flag: PathBuf, value: bool) -> std::io::Result<()> {
     Ok(())
 }
 
+fn engine_flag() -> PathBuf {
+    glib::user_config_dir().join("ersa-search/engine.chatgpt")
+}
+
+/// Whether ChatGPT answers in place of the model on this computer. Off unless chosen.
+pub fn chatgpt() -> bool {
+    engine_flag().exists()
+}
+
+pub fn set_chatgpt(on: bool) -> std::io::Result<()> {
+    // set_flag's sense is inverted: the file exists when the value is false.
+    set_flag(engine_flag(), !on)
+}
+
+fn search_path() -> PathBuf {
+    glib::user_config_dir().join("ersa-search/search.json")
+}
+
+/// The web search source: "searxng" (an address) or "brave" (a key).
+pub fn search(key: &str) -> String {
+    std::fs::read(search_path())
+        .ok()
+        .and_then(|text| serde_json::from_slice::<serde_json::Value>(&text).ok())
+        .and_then(|value| value[key].as_str().map(str::to_owned))
+        .unwrap_or_default()
+}
+
+/// Saves one of them; empty removes it. The file holds a key, so only its owner may read it.
+pub fn set_search(key: &str, value: &str) -> std::io::Result<()> {
+    let path = search_path();
+    let mut all = serde_json::json!({"searxng": search("searxng"), "brave": search("brave")});
+    all[key] = value.into();
+    std::fs::create_dir_all(path.parent().unwrap())?;
+    // A temporary file is created private and then takes the old one's place.
+    let temp = tempfile::NamedTempFile::new_in(path.parent().unwrap())?;
+    std::fs::write(temp.path(), all.to_string())?;
+    temp.persist(path).map_err(|e| e.error)?;
+    Ok(())
+}
+
 // Beside the person's own install first, then where a package puts it, then the source tree.
 fn setup_script() -> PathBuf {
     std::iter::once(glib::user_data_dir())

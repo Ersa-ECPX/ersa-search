@@ -1,0 +1,31 @@
+#!/bin/sh
+# On the host, from the Flatpak's files: put in place what the desktop looks for in the home directory, then run Search.
+# Everything written names `flatpak run`, which finds the current version after an update.
+set -eu
+app=$1
+shift
+share="${XDG_DATA_HOME:-$HOME/.local/share}"
+config="${XDG_CONFIG_HOME:-$HOME/.config}"
+files="$app/share/ersa-search"
+run="flatpak run net.ersa.search"
+stamp="$share/ersa-search/flatpak-version"
+
+if [ "$(cat "$stamp" 2>/dev/null)" != "$app" ]; then
+    mkdir -p "$share/ersa-search/scripts" "$share/ersa-search/data/systemd" "$share/dbus-1/services" \
+        "$share/foundation/pages.d" "$share/gnome-shell/extensions" "$share/icons" "$config/autostart"
+    cp -r "$files/extensions/." "$share/gnome-shell/extensions/"
+    cp -r "$files/icon-theme/." "$share/icons/"
+    cp "$files"/scripts/* "$share/ersa-search/scripts/"
+    cp "$files/scripts/piper-service.py" "$share/ersa-search/"
+    cp "$files"/systemd/* "$share/ersa-search/data/systemd/"
+    cp "$files/intelligence.page.json" "$share/foundation/pages.d/intelligence.json"
+    sed "s/^Exec=ersa-search/Exec=$run/" "$files/org.ersa.Intelligence1.service" >"$share/dbus-1/services/org.ersa.Intelligence1.service"
+    mkdir -p "$share/applications"
+    [ -e "$share/applications/net.ersa.search.desktop" ] ||
+        sed "s/^Exec=.*/Exec=$run/" "$app/share/applications/net.ersa.search.desktop" >"$share/applications/net.ersa.search.desktop"
+    [ -e "$config/autostart/net.ersa.search.desktop" ] ||
+        printf '[Desktop Entry]\nType=Application\nName=Ersa Search\nExec=%s --background\n' "$run" >"$config/autostart/net.ersa.search.desktop"
+    busctl --user call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus ReloadConfig >/dev/null 2>&1 || true
+    printf '%s' "$app" >"$stamp"
+fi
+exec "$app/bin/ersa-search" "$@"

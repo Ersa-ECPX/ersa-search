@@ -1,11 +1,21 @@
 //! Ersa Intelligence on the session bus. It alone holds the model and the settings: the launcher, the desktop, the editors and
 //! Deck are its clients. `org.ersa.Intelligence1` does the work; `org.ersa.Deck.Provider1` is its page in Deck.
-use std::{cell::RefCell, collections::HashMap, rc::Rc, time::Duration};
+use std::{
+    cell::RefCell,
+    collections::HashMap,
+    rc::Rc,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
+};
 
 use futures_util::future::{Either, select};
 use glib::variant::ToVariant;
 use serde_json::{Value, json};
 
+use crate::chatgpt;
 use crate::intelligence::{Intelligence, Reply};
 use crate::models::{self, Model};
 use crate::progress::{self, Measure};
@@ -54,13 +64,26 @@ struct Service {
     // What the running download is measured by, and its full size once the server has said.
     measure: RefCell<Measure>,
     total: std::cell::Cell<Option<u64>>,
+    // Set to stop waiting for the browser.
+    signing_in: RefCell<Option<Arc<AtomicBool>>>,
     // One sender per caller, to drop the request it is waiting for.
     waiting: RefCell<HashMap<String, tokio::sync::oneshot::Sender<()>>>,
 }
 
 fn ready() -> bool {
     let model = models::selected();
-    settings::enabled() && model.ready() && !model.removed()
+    settings::enabled()
+        && if settings::chatgpt() {
+            chatgpt::signed_in()
+        } else {
+            model.ready() && !model.removed()
+        }
+}
+
+fn open_in_browser(url: &str) {
+    if let Err(error) = gio::AppInfo::launch_default_for_uri(url, None::<&gio::AppLaunchContext>) {
+        eprintln!("Ersa Intelligence: {error}");
+    }
 }
 
 fn id(model: &Model) -> String {
@@ -167,7 +190,15 @@ impl Service {
             ("Enabled", settings::enabled().to_variant()),
             ("Ready", ready().to_variant()),
             ("WebSearch", settings::web_enabled().to_variant()),
-            ("Model", models::selected().label().to_variant()),
+            (
+                "Model",
+                if settings::chatgpt() {
+                    chatgpt::label().to_variant()
+                } else {
+                    models::selected().label().to_variant()
+                },
+            ),
+            ("Online", settings::chatgpt().to_variant()),
             ("BottomRight", settings::bottom_right().to_variant()),
         ]);
         (status,).to_variant()
@@ -213,7 +244,7 @@ impl Service {
                 "confirm": format!("Remove {} from the shared llama.cpp cache? Other apps may need to download it again.",
                     selected.label())}));
         }
-        let switched_on = enabled && (downloaded || self.busy("model"));
+        let switched_on = enabled && (downloaded || self.busy("model") || settings::chatgpt());
         // The bar sits under the button that started the download.
         let bar = |title: String| {
             let (value, text) = self.progress();
@@ -241,6 +272,42 @@ impl Service {
         } else if self.busy("piper") {
             voice_rows.push(bar("Setting up Piper".into()));
         }
+        let source = if !settings::search("searxng").is_empty() {
+            "Through your SearXNG instance"
+        } else if !settings::search("brave").is_empty() {
+            "Through the Brave Search API"
+        } else {
+            "Wikipedia only. Add a source below to search the web."
+        };
+        let online = settings::chatgpt();
+        let signed_in = chatgpt::signed_in();
+        let waiting = self.signing_in.borrow().is_some();
+        let mut account_rows = vec![
+            json!({"kind": "choice", "id": "engine", "title": "Answers come from",
+                "subtitle": if online { "What you select or ask is sent to OpenAI" } else { "Nothing you select leaves this computer" },
+                "value": if online { "chatgpt" } else { "local" },
+                "choices": [["local", "This computer"], ["chatgpt", "Your ChatGPT plan"]], "sensitive": enabled}),
+            if waiting {
+                json!({"kind": "action", "id": "chatgpt-cancel", "title": "Waiting for your browser", "label": "Cancel"})
+            } else if signed_in {
+                json!({"kind": "action", "id": "chatgpt-sign-out", "title": "Using ChatGPT plan", "subtitle": chatgpt::email(),
+                    "label": "Sign Out"})
+            } else {
+                json!({"kind": "action", "id": "chatgpt-sign-in", "title": "Use your ChatGPT plan",
+                    "subtitle": "Needs ChatGPT Plus or Pro", "label": "Continue with ChatGPT", "sensitive": enabled})
+            },
+        ];
+        if signed_in {
+            let choices: Vec<Value> = chatgpt::models()
+                .iter()
+                .map(|(slug, name)| json!([slug, name]))
+                .collect();
+            account_rows.push(
+                json!({"kind": "choice", "id": "chatgpt-model", "title": "ChatGPT model",
+                "value": chatgpt::model(), "choices": choices, "sensitive": enabled}),
+            );
+            account_rows.push(json!({"kind": "action", "id": "chatgpt-usage", "title": "Plan usage", "label": "Manage Usage"}));
+        }
         json!({
             "title": "Intelligence",
             "description": "A language model that runs on this computer. Nothing you select or ask leaves it, apart from web searches.",
@@ -248,11 +315,17 @@ impl Service {
             "groups": [
                 {"title": "General", "icon": "preferences-system-symbolic", "rows": [{"kind": "switch", "id": "enabled", "title": "Ersa Intelligence",
                     "subtitle": "Turning it on downloads the chosen model once", "value": switched_on}]},
+                {"title": "ChatGPT", "icon": "user-available-symbolic", "rows": account_rows},
                 {"title": "Model", "icon": "application-x-firmware-symbolic", "rows": model_rows},
                 {"title": "Voice", "icon": "audio-input-microphone-symbolic", "rows": voice_rows},
                 {"title": "Search", "icon": "system-search-symbolic", "rows": [
-                    {"kind": "switch", "id": "web", "title": "Web search", "subtitle": "DuckDuckGo, with Wikipedia as a fallback",
+                    {"kind": "switch", "id": "web", "title": "Web search", "subtitle": source,
                         "value": !settings::web_flag().exists(), "sensitive": enabled},
+                    {"kind": "entry", "id": "searxng", "title": "SearXNG address, with JSON results allowed",
+                        "value": settings::search("searxng"), "sensitive": enabled},
+                    {"kind": "entry", "id": "brave", "title": if settings::search("brave").is_empty() {
+                            "Brave Search API key" } else { "Brave Search API key (saved; apply empty to remove)" },
+                        "value": "", "sensitive": enabled},
                     {"kind": "choice", "id": "position", "title": if settings::gnome() { "Results card" } else { "Launcher position" },
                         "value": if settings::bottom_right() { "bottom-right" } else { "bottom-center" },
                         "choices": if settings::gnome() {
@@ -302,7 +375,7 @@ impl Service {
                     self.task.borrow_mut().take();
                     self.intelligence.stop();
                     self.message.borrow_mut().clear();
-                } else if !model.ready() || model.removed() {
+                } else if !settings::chatgpt() && (!model.ready() || model.removed()) {
                     self.start("model")?;
                 }
             }
@@ -318,6 +391,27 @@ impl Service {
                         .and_then(|_| std::fs::write(&path, position)),
                 )?;
             }
+            "engine" => {
+                let on = match text()? {
+                    "chatgpt" => true,
+                    "local" => false,
+                    _ => return Err("Unknown choice.".into()),
+                };
+                saved(settings::set_chatgpt(on))?;
+                self.intelligence.stop();
+            }
+            "chatgpt-model" => chatgpt::choose(text()?)?,
+            "searxng" => {
+                let address = text()?;
+                if !(address.is_empty()
+                    || address.starts_with("https://")
+                    || address.starts_with("http://"))
+                {
+                    return Err("Enter an address starting with https://".into());
+                }
+                saved(settings::set_search(key, address))?;
+            }
+            "brave" => saved(settings::set_search(key, text()?))?,
             "model" => {
                 let value = text()?;
                 let model = if let Some(path) = value.strip_prefix("file:") {
@@ -358,10 +452,66 @@ impl Service {
             "whisper" => self.start("whisper")?,
             "piper" => self.start("piper")?,
             "delete" => self.start("delete")?,
+            "chatgpt-sign-in" => self.sign_in(),
+            "chatgpt-sign-out" => self.sign_out(),
+            "chatgpt-cancel" => {
+                if let Some(cancel) = self.signing_in.borrow().as_ref() {
+                    cancel.store(true, Ordering::Relaxed);
+                }
+            }
+            "chatgpt-usage" => open_in_browser(chatgpt::USAGE),
             _ => return Err("Unknown action.".into()),
         }
         self.changed();
         Ok(())
+    }
+
+    // The browser may take minutes, so this runs beside the bus and reports when it ends.
+    fn sign_in(self: &Rc<Self>) {
+        if self.signing_in.borrow().is_some() {
+            return;
+        }
+        let cancel = Arc::new(AtomicBool::new(false));
+        *self.signing_in.borrow_mut() = Some(cancel.clone());
+        self.message.borrow_mut().clear();
+        let service = self.clone();
+        glib::spawn_future_local(async move {
+            let result = gio::spawn_blocking(move || {
+                chatgpt::sign_in(
+                    |url| {
+                        glib::MainContext::default().invoke(move || open_in_browser(&url));
+                    },
+                    &cancel,
+                )
+            })
+            .await
+            .unwrap_or_else(|_| Err("Sign-in failed.".into()));
+            service.signing_in.borrow_mut().take();
+            *service.message.borrow_mut() = match result {
+                Ok(()) => {
+                    let _ = settings::set_chatgpt(true);
+                    service.intelligence.stop();
+                    "You're using your ChatGPT plan.".into()
+                }
+                Err(error) => error,
+            };
+            service.changed();
+        });
+    }
+
+    fn sign_out(self: &Rc<Self>) {
+        let service = self.clone();
+        glib::spawn_future_local(async move {
+            let result = gio::spawn_blocking(chatgpt::sign_out).await;
+            let _ = settings::set_chatgpt(false);
+            service.intelligence.stop();
+            *service.message.borrow_mut() = match result {
+                Ok(Ok(())) => "Signed out of ChatGPT.".into(),
+                Ok(Err(error)) => error,
+                Err(_) => "Could not sign out.".into(),
+            };
+            service.changed();
+        });
     }
 
     fn call(
@@ -452,6 +602,7 @@ fn register(connection: &gio::DBusConnection) -> Result<(), glib::Error> {
         connection: connection.clone(),
         intelligence: Intelligence::new(),
         task: RefCell::new(None),
+        signing_in: RefCell::new(None),
         measure: RefCell::new(Measure::Unknown),
         total: Default::default(),
         message: RefCell::new(String::new()),

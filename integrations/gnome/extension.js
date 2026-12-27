@@ -157,6 +157,8 @@ export default class ErsaDock extends Extension {
                 this.visibility.update();
         }, this.bar);
         global.display.connectObject('window-created', (_, window) => this.watch(window), this.bar);
+        global.display.connectObject('window-demands-attention', (_, window) => this.summon(window),
+            'window-marked-urgent', (_, window) => this.summon(window), this.bar);
         for (const actor of global.get_window_actors())
             this.watch(actor.meta_window);
 
@@ -202,6 +204,13 @@ export default class ErsaDock extends Extension {
         this.swipeEnabled = this.swipe?.enabled;
         if (this.swipe)
             this.swipe.enabled = false;
+    }
+
+    // Search was asked for, so it comes to the front. GNOME would otherwise only
+    // say that it "is ready" when the request carried no activation token.
+    summon(window) {
+        if (this.isLauncher(window))
+            Main.activateWindow(window);
     }
 
     isLauncher(window) {
@@ -329,9 +338,10 @@ export default class ErsaDock extends Extension {
             const x = spotlight ? monitor.x + Math.round((monitor.width - frame.width) / 2)
                 : Math.max(monitor.x, Math.min(monitor.x + monitor.width - frame.width,
                     Math.round(anchor + this.search.width - frame.width + SHADOW)));
-            // The pill's centre sits 38.6% down the screen, as in macOS.
+            // The pill's centre sits 38.6% down the screen, as in macOS. The launcher
+            // rests on the bar: the room it leaves below its pill is the gap.
             const y = spotlight ? monitor.y + Math.round(monitor.height * 0.386) - 24 - SHADOW
-                : this.panelBox.y - frame.height - GAP + SHADOW;
+                : this.panelBox.y - frame.height;
             if (frame.x !== x || frame.y !== y)
                 window.move_frame(false, x, y);
         }

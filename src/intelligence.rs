@@ -58,6 +58,15 @@ pub fn service_socket() -> PathBuf {
 impl Server {
     fn start(job: &Job) -> Result<Self, String> {
         let selected = models::selected();
+        // ChatGPT needs no local server.
+        if crate::settings::chatgpt() {
+            return Ok(Self {
+                child: None,
+                socket: PathBuf::new(),
+                model: String::new(),
+                selected,
+            });
+        }
         if selected.removed() {
             return Err(
                 "This model was deleted. Choose another model or download it in Deck.".into(),
@@ -190,6 +199,27 @@ impl Server {
         serde_json::from_slice(&bytes).map_err(|e| e.to_string())
     }
 
+    /// A chat completion from whichever engine is chosen.
+    fn chat(&self, body: Value, job: &Job) -> Result<Value, String> {
+        if !crate::settings::chatgpt() {
+            return self.request("/v1/chat/completions?autoload=true", Some(body), Some(job));
+        }
+        let messages = body["messages"].as_array().cloned().unwrap_or_default();
+        let answer = crate::chatgpt::complete(&messages, body["web"] == true, || {
+            job.result.is_closed() || !crate::settings::enabled()
+        })?;
+        // It was not told the JSON shape the local server enforces, and may fence what it writes.
+        let text = answer.text.trim();
+        let text = text
+            .strip_prefix("```json")
+            .or_else(|| text.strip_prefix("```"))
+            .and_then(|inner| inner.strip_suffix("```"))
+            .unwrap_or(text);
+        Ok(
+            json!({"choices": [{"finish_reason": "stop", "message": {"content": text.trim()}}], "sources": answer.sources}),
+        )
+    }
+
     fn summarize(&self, job: &Job) -> Result<Reply, String> {
         let mut body = json!({
             "model": self.model,
@@ -239,7 +269,7 @@ impl Server {
                 "additionalProperties": false
             }});
         }
-        let response = self.request("/v1/chat/completions?autoload=true", Some(body), Some(job))?;
+        let response = self.chat(body, job)?;
         let choice = &response["choices"][0];
         if choice["finish_reason"] != "stop" {
             return Err("The answer was cut off. Try a shorter selection.".into());
@@ -345,7 +375,7 @@ impl Server {
             ],
             "temperature":0.1,"max_tokens":512,"stream":false
         });
-        let response = self.request("/v1/chat/completions?autoload=true", Some(body), Some(job))?;
+        let response = self.chat(body, job)?;
         let text = response["choices"][0]["message"]["content"]
             .as_str()
             .filter(|s| !s.trim().is_empty())
@@ -373,7 +403,9 @@ impl Server {
         ]
         .iter()
         .find_map(|prefix| prompt.strip_prefix(prefix));
-        if let Some(query) = explicit {
+        // ChatGPT searches for itself; only the local model is handed results.
+        let online = crate::settings::chatgpt();
+        if let Some(query) = explicit.filter(|_| !online) {
             return self.web_answer(job, query);
         }
         let words = prompt
@@ -406,6 +438,7 @@ impl Server {
         .iter()
         .any(|verb| prompt.starts_with(verb));
         if timely
+            && !online
             && !editing
             && crate::settings::web_enabled()
             && text.chars().count() <= 240
@@ -414,32 +447,50 @@ impl Server {
             return self.web_answer(job, text);
         }
         let mut system = format!("{SYSTEM}\nAvailable actions: {}", actions.join(", "));
-        if crate::settings::web_enabled() && !editing {
+        if crate::settings::web_enabled() && !editing && !online {
             let date = glib::DateTime::now_local()
                 .and_then(|now| now.format("%Y-%m-%d"))
                 .unwrap_or_default();
             system.push_str(&format!("\nToday is {date}. If the question needs current facts, recent information, or a fact you cannot reliably answer from memory, use a third option: return a JSON object with only the field search, containing a short public web search query. Example: {{\"search\":\"latest stable Linux kernel release\"}}. Do not put private data, credentials, personal identifiers or pasted text into search queries. Never search for local commands, summaries, editing or rewriting. Otherwise answer directly."));
         }
-        let body = json!({
+        let mut body = json!({
             "model": self.model,
             "chat_template_kwargs": {"enable_thinking": false},
             "messages": [{"role":"system","content":system},{"role":"user","content":text}],
             "temperature": 0.15, "max_tokens": 512, "stream": false,
             "response_format": {"type":"json_object"}
         });
-        let response = self.request("/v1/chat/completions?autoload=true", Some(body), Some(job))?;
+        // The answer goes on a small card and may be read aloud.
+        if online {
+            if let Some(Value::String(system)) = body["messages"][0].get_mut("content") {
+                system.push_str("\nKeep the answer under 80 words, in plain sentences: no Markdown, lists, tables or web addresses.");
+            }
+            body["web"] = (crate::settings::web_enabled() && !editing).into();
+        }
+        let response = self.chat(body, job)?;
         let content = response["choices"][0]["message"]["content"]
             .as_str()
             .ok_or("The model returned an empty response.")?;
-        let result: Value =
-            serde_json::from_str(content).map_err(|_| "Could not read the model response.")?;
+        let result: Value = match serde_json::from_str(content) {
+            Ok(result) => result,
+            // ChatGPT sometimes answers in prose despite the instructions.
+            Err(_) if online => json!({"answer": content}),
+            Err(_) => return Err("Could not read the model response.".into()),
+        };
+        let sources: Vec<(String, String)> =
+            serde_json::from_value(response["sources"].clone()).unwrap_or_default();
         if let Some(query) = result["search"].as_str() {
             if !editing {
                 return self.web_answer(job, query);
             }
         }
         if let Some(answer) = result["answer"].as_str().filter(|s| !s.trim().is_empty()) {
-            return Ok(Reply::Answer(answer.trim().to_owned()));
+            let answer = answer.trim().to_owned();
+            return Ok(if sources.is_empty() {
+                Reply::Answer(answer)
+            } else {
+                Reply::WebAnswer(answer, sources)
+            });
         }
         if let Some(action) = result["action"]
             .as_str()
@@ -520,7 +571,7 @@ impl Intelligence {
                 {
                     server = None;
                 }
-                if models::selected().removed() {
+                if models::selected().removed() && !crate::settings::chatgpt() {
                     server = None;
                     let _ = job
                         .result

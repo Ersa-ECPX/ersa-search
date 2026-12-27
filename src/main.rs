@@ -1,5 +1,6 @@
 mod actions;
 mod calc;
+mod chatgpt;
 mod client;
 mod editing;
 mod intelligence;
@@ -134,6 +135,8 @@ fn main() -> glib::ExitCode {
 
 // Matched by the GNOME extension, which positions the window by its edges.
 const SHADOW: i32 = 24;
+// GNOME will not let the window overlap the bar, so the room below the pill is the gap to it.
+const BELOW: i32 = 8;
 
 fn position_launcher(root: &gtk::Box, right: bool) {
     root.set_halign(if right {
@@ -282,7 +285,7 @@ fn build_ui(app: &adw::Application, background: bool) {
     if compact {
         window.add_css_class("compact");
         // libadwaita windows otherwise keep a 360x200 minimum size.
-        window.set_size_request(420 + 2 * SHADOW, 46 + 2 * SHADOW);
+        window.set_size_request(420 + 2 * SHADOW, 46 + SHADOW + BELOW);
         // No default size: the window takes the natural height of its results.
         window.set_default_size(-1, -1);
         window.set_resizable(false);
@@ -290,7 +293,7 @@ fn build_ui(app: &adw::Application, background: bool) {
         root.set_margin_start(SHADOW);
         root.set_margin_end(SHADOW);
         root.set_margin_top(SHADOW);
-        root.set_margin_bottom(SHADOW);
+        root.set_margin_bottom(BELOW);
         root.set_halign(gtk::Align::Fill);
         root.set_valign(gtk::Align::Start);
         window.set_content(Some(&root));
@@ -1347,6 +1350,34 @@ fn answer(state: &Rc<UiState>, text: &str, proposal: Option<SystemAction>) {
     state.assistant.set_visible(true);
 }
 
+/// What is wanted of a request such as "make me a widget for the time in Tokyo".
+fn widget_wish(command: &str) -> Option<String> {
+    fn without<'a>(mut text: &'a str, leading: &[&str]) -> &'a str {
+        loop {
+            text = text.trim();
+            let (first, rest) = text.split_once(' ').unwrap_or((text, ""));
+            if first.is_empty() || !leading.contains(&first) {
+                return text;
+            }
+            text = rest;
+        }
+    }
+    let (verb, rest) = command.split_once(' ')?;
+    if !["make", "create", "add"].contains(&verb) {
+        return None;
+    }
+    let (before, after) = rest.split_once("widget")?;
+    let before = without(before, &["me", "a", "an", "new", "desktop"]);
+    let after = without(
+        after,
+        &[
+            "for", "of", "with", "showing", "that", "which", "shows", "to",
+        ],
+    );
+    let wish = format!("{before} {after}").trim().to_owned();
+    (!wish.is_empty()).then_some(wish)
+}
+
 fn ask(state: &Rc<UiState>, text: &str, spoken: bool) {
     if !client::enabled() || state.request.borrow().is_some() {
         return;
@@ -1377,6 +1408,32 @@ fn ask(state: &Rc<UiState>, text: &str, spoken: bool) {
             }
             return;
         }
+    }
+    if let Some(wish) = widget_wish(command).filter(|_| settings::gnome()) {
+        state.status.set_text("Making a widget…");
+        state.status.set_visible(true);
+        let current = state.clone();
+        let task = glib::spawn_future_local(async move {
+            let result = client::widget(wish).await;
+            current.request.borrow_mut().take();
+            match result {
+                Ok(title) => {
+                    let done = format!("Added “{title}” to your desktop.");
+                    answer(&current, &done, None);
+                    if spoken {
+                        current
+                            .speech
+                            .speak(&done, &current.microphone, &current.status);
+                    }
+                }
+                Err(error) => {
+                    current.status.set_text(&error);
+                    current.status.set_visible(true);
+                }
+            }
+        });
+        *state.request.borrow_mut() = Some(task);
+        return;
     }
     let actions = available_actions(state);
     let target = command
@@ -1435,7 +1492,7 @@ fn ask(state: &Rc<UiState>, text: &str, spoken: bool) {
     let prompt = text.to_owned();
     state
         .status
-        .set_text(&format!("{} · Thinking…", models::selected().label()));
+        .set_text(&format!("{} · Thinking…", client::model()));
     state.status.set_visible(true);
     let current = state.clone();
     let task = glib::spawn_future_local(async move {
@@ -1489,4 +1546,28 @@ fn ask(state: &Rc<UiState>, text: &str, spoken: bool) {
         }
     });
     *state.request.borrow_mut() = Some(task);
+}
+
+#[cfg(test)]
+mod widget_tests {
+    use super::widget_wish;
+
+    #[test]
+    fn widget_requests_are_recognised() {
+        let wish = |text| widget_wish(text);
+        assert_eq!(
+            wish("make me a widget for time in tokyo").as_deref(),
+            Some("time in tokyo")
+        );
+        assert_eq!(
+            wish("add a days until new year widget").as_deref(),
+            Some("days until new year")
+        );
+        assert_eq!(
+            wish("create a new widget to remind me to stretch").as_deref(),
+            Some("remind me to stretch")
+        );
+        assert_eq!(wish("make me a widget"), None);
+        assert_eq!(wish("what is a widget"), None);
+    }
 }
