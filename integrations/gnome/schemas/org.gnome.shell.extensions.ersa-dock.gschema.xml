@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.ersa-dock" path="/org/gnome/shell/extensions/ersa-dock/">
+    <key name="visibility-mode" type="s">
+      <default>'always'</default>
+      <summary>always, intellihide or autohide</summary>
+    </key>
+    <key name="tint" type="b">
+      <default>true</default>
+      <summary>Tint the bar from what is behind it</summary>
+    </key>
+    <key name="icon-size" type="i">
+      <default>32</default>
+      <summary>Application icon size</summary>
+    </key>
+    <key name="background-opacity" type="d">
+      <default>1.0</default>
+      <summary>Opacity of the bar</summary>
+    </key>
+    <key name="show-favorites" type="b">
+      <default>true</default>
+      <summary>Show pinned applications</summary>
+    </key>
+    <key name="show-running" type="b">
+      <default>true</default>
+      <summary>Show running applications</summary>
+    </key>
+    <key name="show-trash" type="b">
+      <default>false</default>
+      <summary>Show the trash</summary>
+    </key>
+    <key name="show-tooltips" type="b">
+      <default>true</default>
+      <summary>Show application names on hover</summary>
+    </key>
+    <key name="isolate-workspaces" type="b">
+      <default>false</default>
+      <summary>Only the current workspace</summary>
+    </key>
+    <key name="isolate-monitors" type="b">
+      <default>false</default>
+      <summary>Only the primary monitor</summary>
+    </key>
+    <key name="running-indicator" type="s">
+      <default>'dot'</default>
+      <summary>dot, windows, dash or none</summary>
+    </key>
+    <key name="click-action" type="s">
+      <default>'focus'</default>
+      <summary>focus, minimize or cycle</summary>
+    </key>
+    <key name="scroll-action" type="s">
+      <default>'cycle'</default>
+      <summary>cycle, workspace or none</summary>
+    </key>
+    <key name="show-year-progress" type="b">
+      <default>false</default>
+      <summary>How much of the year has passed, above the month</summary>
+    </key>
+    <key name="show-day-progress" type="b">
+      <default>false</default>
+      <summary>How much of the day has passed, above the month</summary>
+    </key>
+    <key name="show-weather" type="b">
+      <default>true</default>
+      <summary>Forecast from GNOME Weather in the calendar panel</summary>
+    </key>
+    <key name="show-summary" type="b">
+      <default>true</default>
+      <summary>Offer an on-device summary of notifications</summary>
+    </key>
+    <key name="restore-dynamic-workspaces" type="b">
+      <default>false</default>
+      <summary>Set while the extension has turned GNOME's dynamic workspaces off</summary>
+    </key>
+  </schema>
+</schemalist>

@@ -1,0 +1,10 @@
+[Unit]
+Description=Ersa Intelligence speech socket
+
+[Socket]
+ListenStream=%t/ersa-piper.sock
+SocketMode=0600
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

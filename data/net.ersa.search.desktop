@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Ersa Search
+Comment=Search files, launch apps and ask Ersa Intelligence
+Exec=ersa-search
+Icon=system-search
+Terminal=false
+Categories=Utility;System;
+StartupNotify=true
+StartupWMClass=net.ersa.search

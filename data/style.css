@@ -1,0 +1,325 @@
+window.launcher-window {
+  background: transparent;
+}
+
+.launcher-overlay {
+  background: transparent;
+}
+
+.launcher-scrim,
+.launcher-scrim:hover,
+.launcher-scrim:active {
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.launcher-card {
+  padding: 8px 10px;
+  border-radius: 22px;
+  background: #202124;
+  color: #eef2ed;
+}
+
+.search-box {
+  min-height: 50px;
+  padding: 0 9px 0 16px;
+  border-radius: 25px;
+  background: #25262a;
+  color: #ffffff;
+}
+
+.voice-button,
+.voice-button:hover,
+.voice-button:active {
+  min-width: 34px;
+  min-height: 34px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: #ff595d;
+  color: white;
+  box-shadow: none;
+}
+
+.search-icon {
+  min-width: 23px;
+  min-height: 23px;
+}
+
+.search-entry,
+.search-entry:focus {
+  min-height: 38px;
+  padding: 0 2px;
+  border: none;
+  border-radius: 0;
+  outline: none;
+  background: transparent;
+  box-shadow: none;
+  color: #eef2ed;
+  font-size: 16px;
+  caret-color: #ffffff;
+}
+
+.search-entry placeholder {
+  color: #a2a3a7;
+}
+
+.search-entry > image {
+  color: #c2c8d2;
+}
+
+.key-hint {
+  padding: 3px 6px;
+  border: 1px solid alpha(#ffffff, 0.18);
+  border-radius: 4px;
+  background: #252931;
+  color: #c2c8d2;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.results-shell {
+  margin-top: 0;
+  min-height: 38px;
+  padding: 2px 0;
+}
+
+.results-list {
+  background: transparent;
+}
+
+.results-list > row {
+  margin: 1px 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+}
+
+.results-list > row:selected,
+.results-list > row:hover {
+  background: alpha(#ffffff, 0.09);
+}
+
+.result-row > box {
+  min-height: 34px;
+  padding: 2px 8px;
+}
+
+.result-icon {
+  min-width: 22px;
+  color: #ffffff;
+}
+
+.result-title {
+  color: #eef2ed;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.result-detail {
+  color: #c2c8d2;
+  font-size: 10px;
+}
+
+.result-kind {
+  margin-left: 10px;
+  color: #b3b5ba;
+  font-size: 13px;
+}
+
+.result-chevron {
+  color: #aeb7c6;
+}
+
+.empty-state {
+  padding: 4px 8px;
+  color: #c2c8d2;
+  font-size: 13px;
+}
+
+.bottom-bar {
+  margin: 5px 3px 1px;
+  padding-top: 8px;
+  border-top: 1px solid alpha(#ffffff, 0.18);
+}
+
+.status-label {
+  color: #c2c8d2;
+  font-size: 13px;
+  padding: 6px;
+}
+
+.voice-button.recording {
+  background: #dc353f;
+  box-shadow: 0 0 0 4px alpha(#ff595d, 0.28);
+}
+
+.voice-button.recording {
+  border-radius: 20px;
+  padding: 0 12px;
+}
+
+.voice-bar, .voice-stop {
+  background: white;
+  border-radius: 2px;
+}
+
+.voice-stop {
+  margin-left: 8px;
+  min-width: 11px;
+  min-height: 11px;
+}
+
+.assistant {
+  padding: 10px;
+  font-size: 15px;
+}
+
+.assistant button {
+  font-size: 13px;
+  color: #dce3ed;
+}
+
+.voice-button.speaking {
+  box-shadow: 0 0 0 3px alpha(#ff595d, 0.24);
+}
+
+.intelligence-settings {
+  background: #202124;
+  color: #eef2ed;
+  padding: 0 16px 16px;
+}
+.intelligence-settings headerbar {
+  background: transparent;
+  box-shadow: none;
+}
+.intelligence-group {
+  background: #2b2d31;
+  border-radius: 14px;
+  padding: 0 12px;
+}
+.intelligence-row {
+  padding: 14px 4px;
+}
+.intelligence-row + .intelligence-row {
+  border-top: 1px solid #414349;
+}
+.intelligence-settings switch:checked {
+  background: #687e9c;
+}
+
+.search-entry:focus-visible,
+.results-list > row:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.search-entry text selection {
+  background: #505359;
+  color: #ffffff;
+}
+
+/* GNOME: the launcher above the bottom bar. */
+window.launcher-window.compact {
+  border: none;
+  border-radius: 0;
+  outline: none;
+  box-shadow: none;
+}
+/* Rows nest inside the card: its radius is theirs plus the 8px inset. */
+.compact .launcher-card {
+  padding: 8px;
+  border-radius: 20px;
+  background: #36363a;
+}
+.compact .results-shell {
+  padding: 0;
+}
+.compact .results-list > row {
+  border-radius: 12px;
+}
+.spotlight .results-list > row {
+  border-radius: 16px;
+}
+.compact .search-box {
+  min-height: 46px;
+  padding: 0 8px 0 16px;
+  border-radius: 23px;
+  background: #36363a;
+}
+.compact .search-entry,
+.compact .search-entry:focus {
+  min-height: 38px;
+  font-size: 16px;
+}
+.compact .voice-button {
+  min-width: 30px;
+  min-height: 30px;
+}
+.compact .voice-button.recording {
+  padding: 0 8px;
+}
+.compact .result-title,
+.compact .assistant,
+.compact .assistant button {
+  font-size: 14px;
+}
+.compact .result-kind {
+  margin-left: 6px;
+  font-size: 12px;
+}
+.compact .result-icon {
+  min-width: 16px;
+}
+.compact .result-row > box {
+  padding: 2px 4px;
+}
+.compact .status-label,
+.compact .empty-state {
+  font-size: 13px;
+}
+
+/* Alt+Space: a floating pill with round category buttons; nothing behind it is dimmed. */
+.spotlight .search-box {
+  min-height: 48px;
+  padding: 0 9px 0 18px;
+  border-radius: 24px;
+}
+.spotlight .search-entry {
+  min-height: 40px;
+  font-size: 16px;
+}
+.category-button,
+.category-button:active {
+  min-width: 48px;
+  min-height: 48px;
+  padding: 0;
+  border: none;
+  border-radius: 24px;
+  background: #36363a;
+  color: white;
+  box-shadow: none;
+}
+.category-button:hover,
+.category-button.selected {
+  background: #54545a;
+}
+.spotlight .launcher-card {
+  margin-top: 4px;
+  border-radius: 24px;
+}
+
+.dock-menu > contents {
+  padding: 4px;
+  border-radius: 10px;
+  background: #414146;
+  color: white;
+}
+.dock-menu button {
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: normal;
+}

@@ -1,0 +1,24 @@
+{
+  "name": "ersa-intelligence",
+  "displayName": "Ersa Intelligence",
+  "publisher": "ersa",
+  "version": "0.1.0",
+  "description": "Summarize selected text locally with Ersa.",
+  "engines": { "vscode": "^1.85.0" },
+  "extensionKind": ["ui"],
+  "main": "./extension.js",
+  "contributes": {
+    "commands": [{
+      "command": "ersa.summarize",
+      "title": "Summarize with Ersa",
+      "enablement": "editorHasSelection && !editorReadonly && !editorHasMultipleSelections"
+    }],
+    "menus": {
+      "editor/context": [{
+        "command": "ersa.summarize",
+        "when": "editorHasSelection && !editorReadonly && !editorHasMultipleSelections",
+        "group": "1_modification"
+      }]
+    }
+  }
+}

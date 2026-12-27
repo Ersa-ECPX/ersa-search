@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Ersa Intelligence
+Comment=Manage local models and voice
+Exec=ersa-search --intelligence
+Icon=preferences-system-symbolic
+Terminal=false
+Categories=Settings;Utility;
+StartupNotify=true

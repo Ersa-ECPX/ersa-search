@@ -1,0 +1,11 @@
+[Unit]
+Description=Ersa Intelligence local Piper voice
+Requires=ersa-piper.socket
+After=ersa-piper.socket
+
+[Service]
+Type=exec
+ExecStart="%h/.local/share/ersa-search/piper/bin/python" "%h/.local/share/ersa-search/piper-service.py"
+Environment=PYTHONUNBUFFERED=1
+NoNewPrivileges=yes
+UMask=0077

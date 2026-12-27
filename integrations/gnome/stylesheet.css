@@ -1,0 +1,201 @@
+#panel, #panel:overview { background-color: #36363a; color: white; }
+.ersa-apps { spacing: 2px; }
+.ersa-left { margin-right: 8px; }
+.ersa-right { spacing: 4px; margin: 0 8px 0 16px; }
+.ersa-app { padding: 6px 6px 1px; border-radius: 10px; }
+.ersa-app:hover, .ersa-app:focus { background-color: rgba(255,255,255,0.12); }
+.ersa-indicator { spacing: 3px; margin-top: 1px; }
+.ersa-dot { background-color: white; border-radius: 2px; }
+.ersa-button { background-color: rgba(255,255,255,0.17); border-radius: 10px; width: 32px; height: 32px; }
+.ersa-button:hover, .ersa-button:focus { background-color: rgba(255,255,255,0.28); }
+.ersa-media { background-color: rgba(255,255,255,0.17); border-radius: 16px; width: 300px; height: 32px; padding: 0 4px 0 10px; spacing: 4px; }
+.ersa-info { spacing: 6px; }
+.ersa-info StLabel { max-width: 180px; font-size: 13px; font-weight: normal; }
+.ersa-transport { width: 24px; height: 24px; border-radius: 12px; color: #181818; }
+.ersa-transport.side { background-color: rgba(255,255,255,0.5); }
+.ersa-transport.main { background-color: white; }
+.ersa-transport:hover, .ersa-transport:focus { background-color: rgba(255,255,255,0.8); }
+#panel .panel-button.ersa-quick-settings:hover, #panel .panel-button.ersa-quick-settings:active,
+#panel .panel-button.ersa-quick-settings:focus, #panel .panel-button.ersa-quick-settings:checked,
+#panel .panel-button.ersa-quick-settings { box-shadow: inset 0 0 0 0 transparent; margin: 0; padding: 0; -natural-hpadding: 0; -minimum-hpadding: 0; }
+#panel .panel-button .ersa-status { background-color: transparent; border-radius: 10px; height: 32px; padding: 0; spacing: 0; }
+#panel .panel-button .ersa-status StIcon { icon-size: 18px; margin: 0 4px; padding: 0; }
+/* The Bluetooth glyph is half as wide as the others and brings its own space. */
+#panel .panel-button .ersa-status StIcon.ersa-narrow { margin: 0; }
+.ersa-clock { margin-left: 8px; text-align: center; font-size: 14px; font-weight: normal; color: white; }
+.ersa-day { color: rgba(255,255,255,0.55); }
+.ersa-widget { background-color: #36363a; border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; color: white; }
+.ersa-widget-body { padding: 12px; spacing: 12px; }
+.ersa-art { background-size: cover; border-radius: 11px 11px 0 0; background-color: rgba(255,255,255,0.07); }
+.ersa-scrim { padding: 48px 16px 12px; background-gradient-direction: vertical;
+  background-gradient-start: rgba(0,0,0,0); background-gradient-end: rgba(0,0,0,0.72); }
+.ersa-title { font-size: 30px; font-weight: 200; }
+.ersa-artist { font-size: 14px; font-weight: normal; color: rgba(255,255,255,0.8); }
+.ersa-open { padding: 8px; }
+.ersa-widget .ersa-transport { width: 34px; height: 34px; border-radius: 17px; }
+.ersa-widget .ersa-transport StIcon { icon-size: 18px; }
+.ersa-dnd { font-size: 12px; color: rgba(255,255,255,0.55); }
+
+
+/* Control and notification centers keep GNOME's colours; only the corners follow the design. */
+.ersa-control.quick-settings { border-radius: 12px; }
+.ersa-control .quick-toggle, .ersa-control .icon-button, .ersa-control .background-apps-quick-toggle { border-radius: 10px; }
+.ersa-control .quick-toggle-has-menu .quick-toggle:ltr { border-radius: 10px 0 0 10px; }
+.ersa-control .quick-toggle-has-menu .quick-toggle:rtl { border-radius: 0 10px 10px 0; }
+.ersa-control .quick-toggle-has-menu .quick-toggle:last-child { border-radius: 10px; }
+.ersa-control .quick-toggle-menu-button:ltr { border-radius: 0 10px 10px 0; }
+.ersa-control .quick-toggle-menu-button:rtl { border-radius: 10px 0 0 10px; }
+.ersa-times { font-size: 11px; font-weight: normal; color: rgba(255,255,255,0.45); }
+.ersa-widget .ersa-transport.quiet { color: white; background-color: transparent; }
+.ersa-widget .ersa-transport.quiet:hover, .ersa-widget .ersa-transport.quiet:focus { background-color: rgba(255,255,255,0.17); }
+.ersa-widget .ersa-transport.quiet:checked { color: #181818; background-color: white; }
+.ersa-volume { spacing: 8px; }
+
+/* The panel behind the clock: stacked solid sections. */
+/* Corners nest: an outer radius is the inner radius plus the 8px inset. The last
+   card's own margin makes up the rest of the bottom inset. */
+.ersa-center { background-color: #36363a; border: 1px solid rgba(255,255,255,0.08); border-radius: 18px; padding: 8px 8px 2px 8px; spacing: 8px; color: white; }
+.ersa-section { background-color: rgba(255,255,255,0.07); border-radius: 10px; }
+.ersa-header { padding: 4px 4px 0 12px; spacing: 2px; }
+.ersa-date { font-size: 72px; font-weight: 200; margin-right: 16px; }
+.ersa-weekday { font-size: 22px; font-weight: 300; }
+.ersa-weekday.dim { color: rgba(255,255,255,0.6); }
+.ersa-actions { spacing: 2px; }
+.ersa-tiles { spacing: 8px; }
+.ersa-tile { padding: 14px 16px; height: 120px; color: white; }
+.ersa-tile:hover, .ersa-tile:focus { background-color: rgba(255,255,255,0.11); }
+.ersa-tile.accent, .ersa-tile.accent:hover { background-color: -st-accent-color; }
+.ersa-tile.accent .ersa-caption { color: rgba(255,255,255,0.8); }
+.ersa-figure { font-size: 44px; font-weight: 200; }
+.ersa-tile-title { font-size: 15px; font-weight: bold; }
+.ersa-title-row { font-size: 22px; font-weight: 300; }
+.ersa-caption { font-size: 11px; font-weight: normal; color: rgba(255,255,255,0.55); }
+.ersa-action { width: 30px; height: 30px; border-radius: 8px; color: white; }
+.ersa-action:hover, .ersa-action:focus { background-color: rgba(255,255,255,0.12); }
+.ersa-action:checked { background-color: rgba(255,255,255,0.2); }
+.ersa-month { padding: 10px; spacing: 10px; }
+.ersa-progress { spacing: 4px; }
+.ersa-progress-track { background-color: rgba(255,255,255,0.1); border-radius: 3px; }
+.ersa-progress-fill { background-color: -st-accent-color; border-radius: 3px; }
+.ersa-center .calendar { margin: 0; padding: 0; background-color: transparent; }
+.ersa-center .calendar .calendar-day, .ersa-center .calendar .calendar-day-heading,
+.ersa-center .calendar .calendar-month-label, .ersa-center .calendar .pager-button { background-color: transparent; }
+.ersa-center .calendar .calendar-day { width: 40px; height: 30px; margin: 1px; border-radius: 8px; }
+.ersa-center .calendar .calendar-day:hover, .ersa-center .calendar .pager-button:hover { background-color: rgba(255,255,255,0.12); }
+.ersa-center .calendar .calendar-day.calendar-today { background-color: -st-accent-color; }
+.ersa-center .calendar .pager-button { border-radius: 8px; }
+.ersa-agenda-scroll { max-height: 220px; }
+.ersa-agenda { padding: 10px 14px 12px; spacing: 10px; }
+.ersa-heading { padding: 6px 14px; spacing: 8px; }
+.ersa-event { spacing: 12px; }
+.ersa-time { font-size: 15px; font-weight: 300; width: 64px; color: rgba(255,255,255,0.7); }
+.ersa-event-bar { background-color: -st-accent-color; border-radius: 1px; }
+.ersa-summary { font-size: 15px; font-weight: normal; }
+.ersa-none { font-size: 12px; font-weight: normal; color: rgba(255,255,255,0.45); padding: 0 14px 14px; }
+.ersa-agenda .ersa-none { padding: 0; }
+.ersa-center .message-list, .ersa-center .message-list:ltr, .ersa-center .message-list:rtl {
+  width: 342px; margin: 0; padding: 0; border-width: 0; max-height: 240px; }
+.ersa-center .message-view, .ersa-center .message-view:ltr, .ersa-center .message-view:rtl { margin: 0; -st-vfade-offset: 16px; }
+.ersa-center .message-view .message { margin-bottom: 8px !important; }
+.ersa-center .message-list-clear-button { border-radius: 8px; padding: 1px 10px; font-size: 11px; }
+
+/* The list's own buttons sit in the heading. */
+.ersa-heading .button { border-radius: 8px; padding: 1px 10px; font-size: 11px; }
+.ersa-digest { padding: 14px; spacing: 6px; }
+
+/* Notification cards, in the panel and as pop-up banners. */
+.ersa-center .message, #notification-container .notification-banner {
+  background-color: rgba(255,255,255,0.07); border-radius: 10px; padding: 14px; }
+#notification-container .notification-banner { background-color: #36363a; border: 1px solid rgba(255,255,255,0.1); border-radius: 14px; width: 340px; margin: 0 8px 8px 0; }
+.ersa-card .message-box { spacing: 14px; padding: 0; }
+.ersa-card .message-icon { icon-size: 40px; -st-icon-style: regular; margin: 0; }
+.ersa-app-icon { -st-icon-style: regular; }
+.ersa-card .message-content { margin: 0; spacing: 4px; }
+.ersa-card .message-title { font-size: 14px; font-weight: bold; }
+.ersa-card .message-body { font-size: 13px; color: rgba(255,255,255,0.65); }
+.ersa-card .message-close-button { width: 20px; height: 20px; padding: 0; }
+.ersa-card .message-close-button StIcon { icon-size: 12px; }
+.ersa-split { spacing: 10px; }
+.ersa-side { width: 70px; }
+.ersa-divider { background-color: rgba(255,255,255,0.14); }
+.ersa-card .notification-buttons-bin { spacing: 0; padding: 0; }
+.ersa-card .ersa-side .notification-button { border-radius: 6px; padding: 0 6px; margin: 0; height: 28px; min-height: 28px;
+  font-size: 12px; font-weight: bold; background-color: transparent; color: rgba(255,255,255,0.85); }
+.ersa-card .ersa-side .notification-button:hover, .ersa-card .ersa-side .notification-button:focus { background-color: rgba(255,255,255,0.14); }
+
+/* The control center floats above the bar instead of covering its edge. */
+.ersa-control.quick-settings { margin-bottom: 16px; }
+.ersa-avatar { background-size: cover; border-radius: 20px; }
+
+/* The Ersa glyphs carry their own margin, so GNOME's 16px reads as tiny. */
+.ersa-control .quick-slider .quick-slider-icon { icon-size: 20px; }
+.ersa-control .quick-settings-system-item .icon-button StIcon { icon-size: 20px; }
+.ersa-control .quick-toggle-menu-button StIcon, .ersa-control .quick-slider .icon-button StIcon { icon-size: 18px; }
+
+/* Tiles breathe as AOSP's do: a wide inset, room after the icon, and enough
+   width that labels are not cut off. */
+
+/* A tile's list opens outside the menu's box, so it is matched on its own. */
+.quick-toggle-menu { border-radius: 12px; }
+.quick-toggle-menu .popup-menu-item { border-radius: 8px; }
+
+/* Volume and brightness pop-ups. */
+.osd-window { background-color: #36363a; border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 10px 16px; spacing: 12px;
+  margin-bottom: 80px; /* clear of the 48px bar */ }
+.osd-window StIcon { icon-size: 24px; }
+.osd-window .level { -barlevel-height: 6px; -barlevel-active-background-color: -st-accent-color; }
+
+/* Workspace dots, upright in the corner. */
+.ersa-workspaces { margin-left: 8px; border-radius: 8px; background-color: rgba(255,255,255,0.12); padding: 3px 0; width: 16px; min-height: 26px; }
+.ersa-workspaces:hover { background-color: rgba(255,255,255,0.22); }
+.ersa-workspace-button { padding: 2px 5px; }
+.ersa-workspace { background-color: rgba(255,255,255,0.4); border-radius: 3px; }
+.ersa-workspace.active { background-color: white; }
+
+/* The left end of the bar. */
+.ersa-start { spacing: 8px; margin-left: 12px; }
+.ersa-phone { background-color: rgba(255,255,255,0.17); border-radius: 16px; height: 32px; padding: 0 12px; color: white; }
+.ersa-phone:hover, .ersa-phone:focus { background-color: rgba(255,255,255,0.28); }
+.ersa-phone-box { spacing: 6px; }
+.ersa-phone-name { max-width: 120px; font-size: 13px; font-weight: normal; }
+.ersa-phone-battery { font-size: 12px; font-weight: normal; color: rgba(255,255,255,0.6); }
+
+/* The Ersa menu. */
+.ersa-start-button { border-radius: 8px; padding: 5px; }
+.ersa-start-button:hover, .ersa-start-button:focus, .ersa-start-button:active { background-color: rgba(255,255,255,0.17); }
+.ersa-menu .popup-menu-content { border-radius: 12px; min-width: 14em; margin-bottom: 16px; }
+.ersa-menu .popup-menu-item { border-radius: 8px; }
+
+/* The cover's corner button stays readable on any picture. */
+.ersa-widget .ersa-transport.corner { color: white; background-color: rgba(0,0,0,0.4); }
+.ersa-widget .ersa-transport.corner:hover, .ersa-widget .ersa-transport.corner:focus { background-color: rgba(0,0,0,0.65); }
+
+/* Control center: an even row of actions, tiles with the icon on top, thick sliders. */
+.ersa-control .quick-settings-grid { spacing-rows: 8px; spacing-columns: 8px; }
+.ersa-control .quick-settings-system-item { padding: 0; }
+.ersa-actions-row { spacing: 8px; }
+.ersa-actions-row .icon-button { min-height: 44px; padding: 0; background-color: rgba(255,255,255,0.08); }
+.ersa-actions-row .icon-button:hover, .ersa-actions-row .icon-button:focus { background-color: rgba(255,255,255,0.16); }
+.ersa-control .quick-toggle, .ersa-control .quick-toggle-has-menu { min-width: 164px; max-width: 164px; }
+.ersa-control .quick-toggle-has-menu .quick-toggle { min-width: 128px; max-width: 128px; }
+.ersa-control .quick-toggle.ersa-tile-toggle { height: 76px; padding: 12px 0; }
+.ersa-control .ersa-tile-toggle > StBoxLayout, .ersa-control .ersa-tile-toggle > StBoxLayout:ltr { padding: 0 0 0 16px; spacing: 6px; }
+.ersa-control .ersa-tile-toggle .quick-toggle-icon { icon-size: 28px; }
+.ersa-control .quick-toggle-menu-button { min-width: 36px; padding: 16px 0 0; }
+.ersa-control .quick-toggle-menu-button:checked { background-color: -st-accent-color; }
+.ersa-control .quick-toggle-separator { background-color: transparent; width: 0; }
+.ersa-control .quick-slider.ersa-bar { min-height: 52px; padding: 0; border-radius: 12px; background-color: rgba(255,255,255,0.08); }
+.ersa-fill { -ersa-fill: -st-accent-color; }
+.ersa-bar .slider-bin, .ersa-bar .slider-bin:focus { background-color: transparent; box-shadow: none; }
+.ersa-bar .slider { -barlevel-height: 4px; -barlevel-background-color: transparent; -barlevel-active-background-color: transparent;
+  -barlevel-overdrive-color: transparent; -barlevel-overdrive-separator-width: 0; -slider-handle-radius: 0;
+  color: transparent; height: 52px; }
+.ersa-bar .icon-button { background-color: transparent; margin: 0 6px; }
+.ersa-level { font-size: 18px; font-weight: 300; min-width: 2.4em; text-align: right; margin-right: 12px; }
+/* Off tiles are a wash over the tint, with the arrow part of the same tile. */
+.ersa-control .quick-toggle, .ersa-control .quick-toggle-menu-button { background-color: rgba(255,255,255,0.08); }
+.ersa-control .quick-toggle:hover, .ersa-control .quick-toggle:focus,
+.ersa-control .quick-toggle-menu-button:hover, .ersa-control .quick-toggle-menu-button:focus { background-color: rgba(255,255,255,0.16); }
+.ersa-control .quick-toggle:checked, .ersa-control .quick-toggle-menu-button:checked { background-color: -st-accent-color; }
+.ersa-control .quick-toggle:checked:hover, .ersa-control .quick-toggle-menu-button:checked:hover { background-color: st-lighten(-st-accent-color, 5%); }
+.ersa-bar .icon-button StIcon { icon-size: 22px; }

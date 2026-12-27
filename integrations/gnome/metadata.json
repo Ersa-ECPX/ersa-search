@@ -1,0 +1,7 @@
+{
+  "uuid": "search@ersa.dev",
+  "name": "Ersa Search",
+  "description": "Bottom dock with Ersa Search, applications and media controls",
+  "settings-schema": "org.gnome.shell.extensions.ersa-dock",
+  "shell-version": ["46", "47", "48", "49", "50", "51"]
+}

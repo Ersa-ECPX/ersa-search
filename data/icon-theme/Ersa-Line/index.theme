@@ -1,0 +1,12 @@
+[Icon Theme]
+Name=Ersa Line
+Comment=Ersa outline icons
+Inherits=Ersa,Adwaita,hicolor
+Directories=scalable/actions
+
+[scalable/actions]
+Context=Actions
+Size=16
+MinSize=8
+MaxSize=512
+Type=Scalable

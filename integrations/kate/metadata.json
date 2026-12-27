@@ -1,0 +1,9 @@
+{
+  "KPlugin": {
+    "Id": "ersasummary",
+    "Name": "Ersa Intelligence",
+    "Description": "Summarize selected text locally and replace it in the editor",
+    "Version": "0.1.0",
+    "License": "GPL-3.0-or-later"
+  }
+}
