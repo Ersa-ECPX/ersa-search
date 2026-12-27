@@ -7,7 +7,7 @@ shift
 share="${XDG_DATA_HOME:-$HOME/.local/share}"
 config="${XDG_CONFIG_HOME:-$HOME/.config}"
 files="$app/share/ersa-search"
-run="flatpak run net.ersa.search"
+run="flatpak run dev.ersa.search"
 stamp="$share/ersa-search/flatpak-version"
 
 if [ "$(cat "$stamp" 2>/dev/null)" != "$app" ]; then
@@ -21,10 +21,10 @@ if [ "$(cat "$stamp" 2>/dev/null)" != "$app" ]; then
     cp "$files/intelligence.page.json" "$share/foundation/pages.d/intelligence.json"
     sed "s/^Exec=ersa-search/Exec=$run/" "$files/org.ersa.Intelligence1.service" >"$share/dbus-1/services/org.ersa.Intelligence1.service"
     mkdir -p "$share/applications"
-    [ -e "$share/applications/net.ersa.search.desktop" ] ||
-        sed "s/^Exec=.*/Exec=$run/" "$app/share/applications/net.ersa.search.desktop" >"$share/applications/net.ersa.search.desktop"
-    [ -e "$config/autostart/net.ersa.search.desktop" ] ||
-        printf '[Desktop Entry]\nType=Application\nName=Ersa Search\nExec=%s --background\n' "$run" >"$config/autostart/net.ersa.search.desktop"
+    [ -e "$share/applications/dev.ersa.search.desktop" ] ||
+        sed "s/^Exec=.*/Exec=$run/" "$app/share/applications/dev.ersa.search.desktop" >"$share/applications/dev.ersa.search.desktop"
+    [ -e "$config/autostart/dev.ersa.search.desktop" ] ||
+        printf '[Desktop Entry]\nType=Application\nName=Ersa Search\nExec=%s --background\n' "$run" >"$config/autostart/dev.ersa.search.desktop"
     busctl --user call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus ReloadConfig >/dev/null 2>&1 || true
     printf '%s' "$app" >"$stamp"
 fi

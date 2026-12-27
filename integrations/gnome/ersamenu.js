@@ -12,7 +12,7 @@ const APPS = [
     ['About This Computer', 'computer-symbolic', 'gnome-about-panel.desktop'],
     ['Settings', 'preferences-system-symbolic', 'org.gnome.Settings.desktop'],
     ['Software', 'org.gnome.Software-symbolic', 'org.gnome.Software.desktop'],
-    ['Ersa Intelligence', 'starred-symbolic', 'net.ersa.Intelligence.desktop'],
+    ['Ersa Intelligence', 'starred-symbolic', 'dev.ersa.Intelligence.desktop'],
 ];
 const SESSION = [
     ['Lock', 'system-lock-screen-symbolic', 'can-lock-screen', 'activateLockScreen'],

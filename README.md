@@ -12,7 +12,7 @@ Install Rust, GTK 4 development files, and libadwaita development files, then:
 cargo run --release
 ```
 
-The app is also described by `data/net.ersa.search.desktop` for local desktop-menu
+The app is also described by `data/dev.ersa.search.desktop` for local desktop-menu
 installation. Its preferred shortcut is `Alt+Space`; the desktop portal may
 show a confirmation or let you edit the binding.
 

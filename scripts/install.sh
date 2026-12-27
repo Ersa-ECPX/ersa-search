@@ -40,13 +40,16 @@ mv -f "$bin/ersa-search.new" "$bin/ersa-search"
 share="${XDG_DATA_HOME:-$HOME/.local/share}"
 install -d "$share/dbus-1/services" "$share/foundation/pages.d"
 # Deck is where Intelligence is set up; without it, it has a window of its own.
-if command -v ersa-deck >/dev/null; then own_window=0; rm -f "$apps/net.ersa.Intelligence.desktop"; else own_window=1; fi
+# The app was called net.ersa.* before; its old launchers would sit beside the new ones.
+rm -f "$apps/net.ersa.search.desktop" "$apps/net.ersa.Intelligence.desktop" \
+    "${XDG_CONFIG_HOME:-$HOME/.config}/autostart/net.ersa.search.desktop"
+if command -v ersa-deck >/dev/null; then own_window=0; rm -f "$apps/dev.ersa.Intelligence.desktop"; else own_window=1; fi
 python3 - "$bin/ersa-search" "$apps" "$share/dbus-1/services" "$own_window" <<'PY'
 from pathlib import Path
 import sys
 executable, apps, services, own_window = sys.argv[1:]
 escaped = executable.replace("\\", "\\\\").replace('"', '\\"').replace("%", "%%")
-names = ["net.ersa.search.desktop"] + (["net.ersa.Intelligence.desktop"] if own_window == "1" else [])
+names = ["dev.ersa.search.desktop"] + (["dev.ersa.Intelligence.desktop"] if own_window == "1" else [])
 for name in names:
     entry = (Path("data") / name).read_text()
     Path(apps, name).write_text(entry.replace("Exec=ersa-search", f'Exec="{escaped}"'))
@@ -58,9 +61,9 @@ install -m 644 data/intelligence.page.json "$share/foundation/pages.d/intelligen
 # A running service is an older build; the bus starts the new one when next asked.
 pkill -u "$(id -u)" -f "^$bin/ersa-search --service\$" || true
 busctl --user call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus ReloadConfig >/dev/null 2>&1 || true
-autostart="${XDG_CONFIG_HOME:-$HOME/.config}/autostart/net.ersa.search.desktop"
+autostart="${XDG_CONFIG_HOME:-$HOME/.config}/autostart/dev.ersa.search.desktop"
 if [ ! -e "$autostart" ]; then
-    sed 's/^Exec=.*/& --background/' "$apps/net.ersa.search.desktop" > "$autostart"
+    sed 's/^Exec=.*/& --background/' "$apps/dev.ersa.search.desktop" > "$autostart"
 fi
 printf '%s\n' "Ersa Search and Intelligence installed in $bin/ersa-search"
 # Models are not part of the install: they are downloaded when Intelligence is set up.

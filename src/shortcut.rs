@@ -35,7 +35,7 @@ pub fn start_global_shortcut() -> Receiver<ShortcutEvent> {
                         .build()
                         .await
                         .map_err(|e| e.to_string())?;
-                    if let Ok(app_id) = AppID::try_from("net.ersa.search") {
+                    if let Ok(app_id) = AppID::try_from("dev.ersa.search") {
                         if let Err(error) =
                             register_host_app_with_connection(connection.clone(), app_id).await
                         {
@@ -98,7 +98,7 @@ fn ensure_desktop_entry() -> Result<(), String> {
         .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/share")))
         .ok_or_else(|| "Could not locate the user applications directory".to_owned())?;
     let applications = data_home.join("applications");
-    let entry_path = applications.join("net.ersa.search.desktop");
+    let entry_path = applications.join("dev.ersa.search.desktop");
     if entry_path.exists() {
         return Ok(());
     }
@@ -111,7 +111,7 @@ fn ensure_desktop_entry() -> Result<(), String> {
         .to_string_lossy()
         .replace('\\', "\\\\")
         .replace('"', "\\\"");
-    let entry = include_str!("../data/net.ersa.search.desktop").replace(
+    let entry = include_str!("../data/dev.ersa.search.desktop").replace(
         "Exec=ersa-search",
         &format!("Exec=\"{escaped_executable}\""),
     );

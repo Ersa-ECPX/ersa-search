@@ -7,4 +7,4 @@ Icon=system-search
 Terminal=false
 Categories=Utility;System;
 StartupNotify=true
-StartupWMClass=net.ersa.search
+StartupWMClass=dev.ersa.search

@@ -44,7 +44,7 @@ pub fn run() -> glib::ExitCode {
     }
     adw::init().expect("libadwaita initialization failed");
     let app = adw::Application::builder()
-        .application_id("net.ersa.Intelligence")
+        .application_id("dev.ersa.Intelligence")
         .build();
     app.connect_activate(|app| match app.windows().first() {
         Some(window) => window.present(),

@@ -1,5 +1,5 @@
 {
-    "id": "net.ersa.search",
+    "id": "dev.ersa.search",
     "runtime": "org.gnome.Platform",
     "runtime-version": "50",
     "sdk": "org.gnome.Sdk",
@@ -37,9 +37,9 @@
                 "install -m644 scripts/piper-service.py /app/share/ersa-search/scripts/",
                 "install -Dm644 -t /app/share/ersa-search/systemd data/systemd/ersa-piper.*",
                 "install -Dm644 -t /app/share/ersa-search data/intelligence.page.json data/org.ersa.Intelligence1.service",
-                "install -Dm644 data/net.ersa.search.desktop /app/share/applications/net.ersa.search.desktop",
-                "sed -i 's/^Exec=.*/Exec=launch/; s/^Icon=.*/Icon=net.ersa.search/' /app/share/applications/net.ersa.search.desktop",
-                "install -Dm644 data/icons/search.svg /app/share/icons/hicolor/scalable/apps/net.ersa.search.svg"
+                "install -Dm644 data/dev.ersa.search.desktop /app/share/applications/dev.ersa.search.desktop",
+                "sed -i 's/^Exec=.*/Exec=launch/; s/^Icon=.*/Icon=dev.ersa.search/' /app/share/applications/dev.ersa.search.desktop",
+                "install -Dm644 data/icons/search.svg /app/share/icons/hicolor/scalable/apps/dev.ersa.search.svg"
             ],
             "sources": [
                 {"type": "dir", "path": ".", "skip": ["target"]}

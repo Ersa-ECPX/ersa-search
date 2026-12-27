@@ -122,7 +122,7 @@ fn main() -> glib::ExitCode {
     adw::init().expect("libadwaita initialization failed");
     let background = std::env::args().nth(1).as_deref() == Some("--background");
     let app = adw::Application::builder()
-        .application_id("net.ersa.search")
+        .application_id("dev.ersa.search")
         .build();
     let hold = Rc::new(RefCell::new(None));
     let lifetime = hold.clone();

@@ -95,7 +95,7 @@ export default class ErsaDock extends Extension {
             // A second press closes the launcher again.
             if (this.closeLauncher())
                 return;
-            const app = this.system.lookup_app('net.ersa.search.desktop');
+            const app = this.system.lookup_app('dev.ersa.search.desktop');
             if (app)
                 app.activate();
             else
@@ -218,7 +218,7 @@ export default class ErsaDock extends Extension {
     }
 
     isLauncher(window) {
-        return window.get_gtk_application_id() === 'net.ersa.search' || window.get_wm_class() === 'net.ersa.search';
+        return window.get_gtk_application_id() === 'dev.ersa.search' || window.get_wm_class() === 'dev.ersa.search';
     }
 
     // Whether the actor is in one of the launcher's own menus, which are separate windows.
