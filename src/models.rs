@@ -107,17 +107,7 @@ impl Model {
         let Some((repo, quant)) = id.split_once(':') else {
             return false;
         };
-        let hub = std::env::var_os("HF_HUB_CACHE")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| {
-                std::env::var_os("HF_HOME")
-                    .map(PathBuf::from)
-                    .unwrap_or_else(|| glib::user_cache_dir().join("huggingface"))
-                    .join("hub")
-            });
-        let path = hub
-            .join(format!("models--{}", repo.replace('/', "--")))
-            .join("snapshots");
+        let path = cache(repo).join("snapshots");
         let suffix = format!("-{}.gguf", quant.to_ascii_lowercase());
         std::fs::read_dir(path).is_ok_and(|entries| {
             entries.flatten().any(|snapshot| {
@@ -132,6 +122,19 @@ impl Model {
             })
         })
     }
+}
+
+/// Where llama.cpp keeps a Hugging Face repository.
+pub fn cache(repo: &str) -> PathBuf {
+    std::env::var_os("HF_HUB_CACHE")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            std::env::var_os("HF_HOME")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| glib::user_cache_dir().join("huggingface"))
+                .join("hub")
+        })
+        .join(format!("models--{}", repo.replace('/', "--")))
 }
 
 pub fn is_gguf(path: &Path) -> bool {

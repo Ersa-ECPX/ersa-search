@@ -1,0 +1,38 @@
+// Ersa Intelligence over the session bus. The service owns the model; nothing
+// here runs a program.
+import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
+
+const NAME = 'org.ersa.Intelligence1';
+const PATH = '/org/ersa/Intelligence';
+
+function call(method, parameters, cancellable, done) {
+    // A first answer waits for the model to load.
+    Gio.DBus.session.call(NAME, PATH, NAME, method, parameters, null, Gio.DBusCallFlags.NONE, 720000,
+        cancellable, done);
+}
+
+// Runs one of the text tasks; done gets the answer, or null and why not.
+// Nothing is said after the caller cancels.
+export function transform(task, text, cancellable, done) {
+    call('Transform', new GLib.Variant('(ss)', [task, text]), cancellable, (bus, result) => {
+        try {
+            const [answer] = bus.call_finish(result).recursiveUnpack();
+            done(answer);
+        } catch (error) {
+            if (cancellable.is_cancelled())
+                return;
+            const missing = error.matches(Gio.DBusError, Gio.DBusError.SERVICE_UNKNOWN);
+            Gio.DBusError.strip_remote_error(error);
+            done(null, missing ? 'Ersa is not installed.' : error.message);
+        }
+    });
+}
+
+// Stops the service working on what was asked.
+export function cancel(cancellable) {
+    if (!cancellable)
+        return;
+    cancellable.cancel();
+    call('Cancel', null, null, null);
+}

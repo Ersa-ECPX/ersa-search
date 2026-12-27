@@ -1,12 +1,10 @@
 """Summarize the focused editable selection through AT-SPI, without a clipboard."""
 import os
-import subprocess
 import sys
-from pathlib import Path
 
 import gi
 gi.require_version("Atspi", "2.0")
-from gi.repository import Atspi as A, GLib
+from gi.repository import Atspi as A, Gio, GLib
 
 
 class SelectionError(Exception):
@@ -80,23 +78,23 @@ def replace(field, snapshot, summary):
     text.set_caret_offset(start + inserted)
 
 
+def service(method, arguments, reply, timeout):
+    bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+    return bus.call_sync("org.ersa.Intelligence1", "/org/ersa/Intelligence", "org.ersa.Intelligence1", method,
+                         arguments, GLib.VariantType(reply), Gio.DBusCallFlags.NONE, timeout, None).unpack()[0]
+
+
 def main():
-    disabled = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "ersa-search/intelligence.disabled"
-    if disabled.exists():
-        raise SelectionError("Ersa Intelligence is disabled.")
+    if not service("GetStatus", None, "(a{sv})", 30_000)["Ready"]:
+        raise SelectionError("Set up Ersa Intelligence first.")
     A.set_timeout(1000, 1500)
     if A.init() not in (0, 1):
         raise SelectionError("The desktop accessibility service is unavailable.")
     try:
         field = focused_field()
         snapshot = selection(field)
-        result = subprocess.run([sys.argv[1], "--summarize-stdin"], input=snapshot[2].encode(),
-                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=720)
-        if result.returncode or not result.stdout.strip():
-            raise SelectionError("Ersa could not summarize the selection.")
-        if disabled.exists():
-            raise SelectionError("Ersa Intelligence is disabled.")
-        replace(field, snapshot, result.stdout.decode())
+        summary = service("Transform", GLib.Variant("(ss)", ("summarize", snapshot[2])), "(s)", 720_000)
+        replace(field, snapshot, summary)
     finally:
         A.exit()
 
@@ -104,6 +102,6 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (SelectionError, GLib.Error, OSError, subprocess.TimeoutExpired) as exc:
+    except (SelectionError, GLib.Error, OSError) as exc:
         print(str(exc) if isinstance(exc, SelectionError) else "The editor could not be reached.", file=sys.stderr)
         sys.exit(1)

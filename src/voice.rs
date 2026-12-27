@@ -127,7 +127,7 @@ impl Recording {
             .spawn()
             .map_err(|_| "Could not start Whisper")?;
         let status = loop {
-            if !crate::manager::enabled() {
+            if !crate::client::enabled() {
                 let _ = whisper.kill();
                 let _ = whisper.wait();
                 return Err("Intelligence disabled");
@@ -195,7 +195,7 @@ pub fn connect(
     let label = status.clone();
     let input = entry.clone();
     button.connect_clicked(move |mic| {
-        if !crate::manager::enabled() || speech.stop() {
+        if !crate::client::enabled() || speech.stop() {
             return;
         }
         let previous = active.borrow_mut().take();
@@ -214,7 +214,7 @@ pub fn connect(
             glib::spawn_future_local(async move {
                 let result = task.await;
                 mic.set_sensitive(true);
-                if !crate::manager::enabled()
+                if !crate::client::enabled()
                     || !input.is_mapped()
                     || input.text() != original
                     || label.text() != "Transcribing…"

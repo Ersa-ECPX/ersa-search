@@ -1,29 +1,33 @@
 const vscode = require('vscode');
 const { spawn } = require('node:child_process');
-const { homedir } = require('node:os');
-const { join } = require('node:path');
+
+const INTELLIGENCE = ['org.ersa.Intelligence1', '/org/ersa/Intelligence', 'org.ersa.Intelligence1'];
+
+// VS Code has no D-Bus of its own, so busctl carries the call.
+function busctl(args) {
+  return spawn('busctl', ['--user', '--json=short', '--timeout=720', 'call', ...INTELLIGENCE, ...args]);
+}
 
 function summarize(text, token) {
   return new Promise((resolve, reject) => {
-    const child = spawn(join(homedir(), '.local', 'bin', 'ersa-search'), ['--summarize-stdin']);
+    const child = busctl(['Transform', 'ss', '--', 'summarize', text]);
     let output = '';
     let error = '';
-    const cancel = token.onCancellationRequested(() => child.kill());
+    const cancel = token.onCancellationRequested(() => {
+      child.kill();
+      busctl(['Cancel']).on('error', () => {});
+    });
     child.stdout.setEncoding('utf8');
     child.stderr.setEncoding('utf8');
     child.stdout.on('data', chunk => { output += chunk; });
     child.stderr.on('data', chunk => { error = (error + chunk).slice(-512); });
-    child.stdin.on('error', reject);
     child.on('error', reject);
     child.on('close', code => {
       cancel.dispose();
       if (token.isCancellationRequested) return resolve(null);
-      if (code !== 0 || !output.trim()) {
-        return reject(new Error(error.trim() || 'Ersa returned no summary.'));
-      }
-      resolve(output);
+      if (code !== 0) return reject(new Error(error.trim().replace(/^Call failed: /, '') || 'Ersa returned no summary.'));
+      resolve(JSON.parse(output).data[0]);
     });
-    child.stdin.end(text, 'utf8');
   });
 }
 

@@ -17,7 +17,11 @@ pub fn evaluate(input: &str) -> Option<String> {
     if text.len() > 200 || !text.iter().enumerate().any(operator) {
         return None;
     }
-    let mut parser = Parser { text, at: 0, depth: 0 };
+    let mut parser = Parser {
+        text,
+        at: 0,
+        depth: 0,
+    };
     let value = parser.sum()?;
     if parser.at != parser.text.len() || !value.is_finite() {
         return None;
@@ -29,7 +33,11 @@ fn format(value: f64) -> String {
     // Ten places hide binary noise such as 0.1 + 0.2 = 0.30000000000000004.
     let text = format!("{value:.10}");
     let text = text.trim_end_matches('0').trim_end_matches('.');
-    if text == "-0" { "0".into() } else { text.into() }
+    if text == "-0" {
+        "0".into()
+    } else {
+        text.into()
+    }
 }
 
 struct Parser {
@@ -85,7 +93,11 @@ impl Parser {
             self.signed()?
         } else {
             let base = self.atom()?;
-            if self.take('^') { base.powf(self.signed()?) } else { base }
+            if self.take('^') {
+                base.powf(self.signed()?)
+            } else {
+                base
+            }
         };
         self.depth -= 1;
         Some(value)
@@ -97,10 +109,18 @@ impl Parser {
             return self.take(')').then_some(value);
         }
         let start = self.at;
-        while self.text.get(self.at).is_some_and(|c| c.is_ascii_digit() || *c == '.') {
+        while self
+            .text
+            .get(self.at)
+            .is_some_and(|c| c.is_ascii_digit() || *c == '.')
+        {
             self.at += 1;
         }
-        self.text[start..self.at].iter().collect::<String>().parse().ok()
+        self.text[start..self.at]
+            .iter()
+            .collect::<String>()
+            .parse()
+            .ok()
     }
 }
 
@@ -127,7 +147,17 @@ mod tests {
 
     #[test]
     fn not_sums() {
-        for input in ["", "42", "-5", "firefox", "3+", "(2+3", "1/0", "c++", "2+2 apples"] {
+        for input in [
+            "",
+            "42",
+            "-5",
+            "firefox",
+            "3+",
+            "(2+3",
+            "1/0",
+            "c++",
+            "2+2 apples",
+        ] {
             assert_eq!(evaluate(input), None, "{input}");
         }
         assert_eq!(evaluate(&"(".repeat(150)), None);

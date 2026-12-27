@@ -16,7 +16,8 @@ function degrees(info) {
 }
 
 export class WeatherSection {
-    constructor(settings, activated) {
+    constructor(settings, activated, key = 'show-weather') {
+        this.key = key;
         client ??= new Weather.WeatherClient();
         this.settings = settings;
         this.actor = new St.Button({style_class: 'ersa-section ersa-tile', can_focus: true,
@@ -40,7 +41,7 @@ export class WeatherSection {
             client.activateApp();
         });
         this.changed = client.connect('changed', () => this.sync());
-        settings.connectObject('changed::show-weather', () => this.sync(), this.actor);
+        settings.connectObject(`changed::${key}`, () => this.sync(), this.actor);
         this.sync();
     }
 
@@ -50,7 +51,7 @@ export class WeatherSection {
     }
 
     sync() {
-        this.actor.visible = this.settings.get_boolean('show-weather') && client.available;
+        this.actor.visible = this.settings.get_boolean(this.key) && client.available;
         if (!this.actor.visible)
             return;
         const {info} = client;

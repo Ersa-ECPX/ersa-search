@@ -73,6 +73,38 @@
       <default>true</default>
       <summary>Offer an on-device summary of notifications</summary>
     </key>
+    <key name="desktop-clock" type="b">
+      <default>true</default>
+      <summary>Clock widget on the desktop</summary>
+    </key>
+    <key name="desktop-weather" type="b">
+      <default>true</default>
+      <summary>Weather widget on the desktop</summary>
+    </key>
+    <key name="desktop-events" type="b">
+      <default>true</default>
+      <summary>Widget with the next event</summary>
+    </key>
+    <key name="desktop-calendar" type="b">
+      <default>true</default>
+      <summary>Month widget on the desktop</summary>
+    </key>
+    <key name="desktop-battery" type="b">
+      <default>true</default>
+      <summary>Battery widget on the desktop</summary>
+    </key>
+    <key name="custom-widgets" type="s">
+      <default>'[]'</default>
+      <summary>Widgets made with Ersa from a description</summary>
+    </key>
+    <key name="intelligence-shortcut" type="as">
+      <default><![CDATA[['<Super>e']]]></default>
+      <summary>Opens Ersa Intelligence on the selected text</summary>
+    </key>
+    <key name="widget-positions" type="a{s(ii)}">
+      <default>{}</default>
+      <summary>Where each widget was dragged to, from the top left of the work area</summary>
+    </key>
     <key name="restore-dynamic-workspaces" type="b">
       <default>false</default>
       <summary>Set while the extension has turned GNOME's dynamic workspaces off</summary>

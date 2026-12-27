@@ -72,6 +72,8 @@ export class Phone {
     }
 
     show(phone) {
+        this.info = phone;
+        this.changed?.();
         this.actor.visible = !!phone;
         if (!phone)
             return;

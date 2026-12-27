@@ -1,10 +1,14 @@
 mod actions;
 mod calc;
+mod client;
 mod editing;
 mod intelligence;
 mod manager;
 mod models;
+mod progress;
 mod search;
+mod service;
+mod settings;
 mod shortcut;
 mod speech;
 mod voice;
@@ -65,7 +69,6 @@ struct UiState {
     local_index: LocalIndex,
     file_receiver: RefCell<Receiver<(u64, String, Vec<FileMatch>)>>,
     generation: Cell<u64>,
-    intelligence: intelligence::Intelligence,
     speech: speech::Speech,
     microphone: gtk::Button,
     assistant: gtk::Box,
@@ -74,13 +77,8 @@ struct UiState {
 }
 
 fn summarize_selection() -> Result<(), String> {
-    if !manager::enabled() {
-        return Err("Ersa Intelligence is disabled.".into());
-    }
-    let executable = std::env::current_exe().map_err(|e| e.to_string())?;
     let result = std::process::Command::new("python3")
         .args(["-I", "-B", "-c", include_str!("../scripts/selection.py")])
-        .arg(executable)
         .output()
         .map_err(|e| e.to_string())?;
     if result.status.success() {
@@ -98,34 +96,24 @@ fn summarize_selection() -> Result<(), String> {
 }
 
 fn main() -> glib::ExitCode {
-    if std::env::args().nth(1).as_deref() == Some("--summarize-selection") {
-        return match summarize_selection() {
-            Ok(()) => glib::ExitCode::SUCCESS,
-            Err(error) => {
-                eprintln!("{error}");
-                glib::ExitCode::FAILURE
-            }
-        };
-    }
-    if std::env::args().nth(1).as_deref() == Some("--summarize-stdin") {
-        return match intelligence::summarize_stdin() {
-            Ok(()) => glib::ExitCode::SUCCESS,
-            Err(error) => {
-                eprintln!("{error}");
-                glib::ExitCode::FAILURE
-            }
-        };
+    match std::env::args().nth(1).as_deref() {
+        Some("--service") => return service::run(),
+        Some("--intelligence") => return manager::run(),
+        Some("--summarize-selection") => {
+            return match summarize_selection() {
+                Ok(()) => glib::ExitCode::SUCCESS,
+                Err(error) => {
+                    eprintln!("{error}");
+                    glib::ExitCode::FAILURE
+                }
+            };
+        }
+        _ => {}
     }
     adw::init().expect("libadwaita initialization failed");
-    let mode = std::env::args().nth(1);
-    let settings = mode.as_deref() == Some("--intelligence");
-    let background = mode.as_deref() == Some("--background");
+    let background = std::env::args().nth(1).as_deref() == Some("--background");
     let app = adw::Application::builder()
-        .application_id(if settings {
-            "net.ersa.Intelligence"
-        } else {
-            "net.ersa.search"
-        })
+        .application_id("net.ersa.search")
         .build();
     let hold = Rc::new(RefCell::new(None));
     let lifetime = hold.clone();
@@ -135,16 +123,17 @@ fn main() -> glib::ExitCode {
     app.connect_activate(move |app| {
         if let Some(window) = app.windows().first() {
             reveal_window(window);
-        } else if settings {
-            install_css();
-            manager::build(app);
         } else {
             *hold.borrow_mut() = Some(app.hold());
+            client::follow();
             build_ui(app, background);
         }
     });
     app.run_with_args(&["ersa-search"])
 }
+
+// Matched by the GNOME extension, which positions the window by its edges.
+const SHADOW: i32 = 24;
 
 fn position_launcher(root: &gtk::Box, right: bool) {
     root.set_halign(if right {
@@ -177,12 +166,12 @@ fn build_ui(app: &adw::Application, background: bool) {
         .build();
     window.add_css_class("launcher-window");
 
-    let compact = manager::gnome();
+    let compact = settings::gnome();
     let overlay = gtk::Overlay::new();
 
     let root = gtk::Box::new(gtk::Orientation::Vertical, if compact { 8 } else { 10 });
 
-    position_launcher(&root, manager::bottom_right());
+    position_launcher(&root, client::bottom_right());
     root.set_valign(gtk::Align::End);
     root.set_margin_bottom(52);
     root.set_size_request(if compact { 420 } else { 520 }, -1);
@@ -272,7 +261,9 @@ fn build_ui(app: &adw::Application, background: bool) {
     .into_iter()
     .map(|(icon_name, label)| {
         let image = match system_icon(icon_name) {
-            Some(svg) => gtk::Image::from_gicon(&gio::BytesIcon::new(&glib::Bytes::from_static(svg))),
+            Some(svg) => {
+                gtk::Image::from_gicon(&gio::BytesIcon::new(&glib::Bytes::from_static(svg)))
+            }
             None => gtk::Image::from_icon_name(icon_name),
         };
         image.set_pixel_size(20);
@@ -291,13 +282,16 @@ fn build_ui(app: &adw::Application, background: bool) {
     if compact {
         window.add_css_class("compact");
         // libadwaita windows otherwise keep a 360x200 minimum size.
-        window.set_size_request(420, 46);
+        window.set_size_request(420 + 2 * SHADOW, 46 + 2 * SHADOW);
         // No default size: the window takes the natural height of its results.
         window.set_default_size(-1, -1);
         window.set_resizable(false);
-        root.set_margin_end(0);
+        // Clear space around the cards, for their shadows.
+        root.set_margin_start(SHADOW);
+        root.set_margin_end(SHADOW);
+        root.set_margin_top(SHADOW);
+        root.set_margin_bottom(SHADOW);
         root.set_halign(gtk::Align::Fill);
-        root.set_margin_bottom(0);
         root.set_valign(gtk::Align::Start);
         window.set_content(Some(&root));
         window.connect_is_active_notify(|window| {
@@ -331,7 +325,6 @@ fn build_ui(app: &adw::Application, background: bool) {
         local_index,
         file_receiver: RefCell::new(file_receiver),
         generation: Cell::new(0),
-        intelligence: intelligence::Intelligence::new(),
         speech: speech::Speech::default(),
         microphone: microphone.clone(),
         assistant: assistant.clone(),
@@ -362,19 +355,19 @@ fn build_ui(app: &adw::Application, background: bool) {
         });
     }
 
-    microphone.set_visible(manager::enabled());
+    microphone.set_visible(client::enabled());
     let control = state.clone();
-    let mut right = manager::bottom_right();
+    let mut right = client::bottom_right();
     let positioned = root.clone();
     glib::timeout_add_local(Duration::from_millis(250), move || {
-        let next = manager::bottom_right();
+        let next = client::bottom_right();
         if next != right {
             if !compact {
                 position_launcher(&positioned, next);
             }
             right = next;
         }
-        let enabled = manager::enabled();
+        let enabled = client::enabled();
         if enabled != control.microphone.get_visible() {
             control.microphone.set_visible(enabled);
             let query = control.entry.text();
@@ -386,7 +379,7 @@ fn build_ui(app: &adw::Application, background: bool) {
             }
             if !enabled {
                 control.speech.stop();
-                control.intelligence.stop();
+                client::cancel();
                 if let Some(request) = control.request.borrow_mut().take() {
                     request.abort();
                 }
@@ -423,6 +416,7 @@ fn build_ui(app: &adw::Application, background: bool) {
         state_changed.proposal.borrow_mut().take();
         if let Some(request) = state_changed.request.borrow_mut().take() {
             request.abort();
+            client::cancel();
         }
         empty.set_visible(false);
         state_changed.scroll.set_visible(false);
@@ -541,6 +535,7 @@ fn build_ui(app: &adw::Application, background: bool) {
         on_hide.speech.stop();
         if let Some(request) = on_hide.request.borrow_mut().take() {
             request.abort();
+            client::cancel();
         }
         on_hide.proposal.borrow_mut().take();
         on_hide.assistant.set_visible(false);
@@ -583,7 +578,11 @@ fn build_ui(app: &adw::Application, background: bool) {
                 window.set_default_size(-1, -1);
                 // Hidden individually too: the card's visibility follows these.
                 results_shell.set_visible(false);
-                for widget in [scroll.upcast_ref::<gtk::Widget>(), state.empty.upcast_ref(), state.status.upcast_ref()] {
+                for widget in [
+                    scroll.upcast_ref::<gtk::Widget>(),
+                    state.empty.upcast_ref(),
+                    state.status.upcast_ref(),
+                ] {
                     widget.set_visible(false);
                 }
             }
@@ -611,14 +610,22 @@ fn build_ui(app: &adw::Application, background: bool) {
             if let Some(animation) = morphing.take() {
                 animation.skip();
             }
-            let height = if state.scroll.is_visible() { state.scroll.height() } else { 0 };
+            let height = if state.scroll.is_visible() {
+                state.scroll.height()
+            } else {
+                0
+            };
             // A second press on the selected category returns to searching everything.
             let selected = state.category.get() != category;
-            buttons.iter().for_each(|other| other.remove_css_class("selected"));
+            buttons
+                .iter()
+                .for_each(|other| other.remove_css_class("selected"));
             if selected {
                 button.add_css_class("selected");
             }
-            state.category.set(if selected { category } else { Category::All });
+            state
+                .category
+                .set(if selected { category } else { Category::All });
             state.entry.set_position(-1);
             let query = state.entry.text().to_string();
             state.generation.set(state.generation.get().wrapping_add(1));
@@ -659,7 +666,7 @@ fn build_ui(app: &adw::Application, background: bool) {
             match shortcut_events.borrow().try_recv() {
                 Ok(ShortcutEvent::Ready) => {}
                 Ok(ShortcutEvent::Summarize) => {
-                    if !summarizing && manager::enabled() && !shortcut_state.window.is_visible() {
+                    if !summarizing && client::enabled() && !shortcut_state.window.is_visible() {
                         summarizing = true;
                         let sender = finished.clone();
                         std::thread::spawn(move || {
@@ -753,9 +760,11 @@ fn show_apps(state: &Rc<UiState>, query: &str, files: Vec<FileMatch>) {
                 .cmp(&right.0)
                 .then_with(|| left.1.to_lowercase().cmp(&right.1.to_lowercase()))
         });
-        for (_, title, app) in apps
-            .into_iter()
-            .take(if category == Category::Apps { usize::MAX } else { 8 }) {
+        for (_, title, app) in apps.into_iter().take(if category == Category::Apps {
+            usize::MAX
+        } else {
+            8
+        }) {
             results.push(SearchResult {
                 title,
                 detail: "Application".to_owned(),
@@ -806,7 +815,7 @@ fn show_apps(state: &Rc<UiState>, query: &str, files: Vec<FileMatch>) {
         ResultKind::Action(action) if action.keywords().contains(&needle) => 0,
         _ => 1,
     });
-    if category == Category::All && !query.is_empty() && manager::enabled() {
+    if category == Category::All && !query.is_empty() && client::enabled() {
         results.push(SearchResult {
             title: "Ask Ersa".to_owned(),
             detail: "Ask Ersa Intelligence about this query".to_owned(),
@@ -816,13 +825,16 @@ fn show_apps(state: &Rc<UiState>, query: &str, files: Vec<FileMatch>) {
         });
     }
     if let Some(value) = calc::evaluate(&query).filter(|_| category == Category::All) {
-        results.insert(0, SearchResult {
-            title: format!("= {value}"),
-            detail: "Press Enter to copy".to_owned(),
-            icon: None,
-            icon_name: "accessories-calculator-symbolic".to_owned(),
-            kind: ResultKind::Sum(value),
-        });
+        results.insert(
+            0,
+            SearchResult {
+                title: format!("= {value}"),
+                detail: "Press Enter to copy".to_owned(),
+                icon: None,
+                icon_name: "accessories-calculator-symbolic".to_owned(),
+                kind: ResultKind::Sum(value),
+            },
+        );
     }
     let previous = state.list.selected_row().and_then(|row| {
         state
@@ -933,8 +945,15 @@ fn add_dock_menu(row: &gtk::ListBoxRow, app: &gio::AppInfo) {
             return;
         };
         gesture.set_state(gtk::EventSequenceState::Claimed);
-        let pinned = settings.strv("favorite-apps").iter().any(|other| *other == id);
-        let button = gtk::Button::with_label(if pinned { "Remove from Dock" } else { "Add to Dock" });
+        let pinned = settings
+            .strv("favorite-apps")
+            .iter()
+            .any(|other| *other == id);
+        let button = gtk::Button::with_label(if pinned {
+            "Remove from Dock"
+        } else {
+            "Add to Dock"
+        });
         button.add_css_class("flat");
         let popover = gtk::Popover::new();
         popover.add_css_class("dock-menu");
@@ -946,7 +965,11 @@ fn add_dock_menu(row: &gtk::ListBoxRow, app: &gio::AppInfo) {
         let id = id.clone();
         let menu = popover.downgrade();
         button.connect_clicked(move |_| {
-            let mut apps: Vec<String> = settings.strv("favorite-apps").iter().map(|app| app.to_string()).collect();
+            let mut apps: Vec<String> = settings
+                .strv("favorite-apps")
+                .iter()
+                .map(|app| app.to_string())
+                .collect();
             apps.retain(|other| *other != id);
             if !pinned {
                 apps.push(id.to_string());
@@ -1055,7 +1078,14 @@ fn morph_results(state: &UiState, from: i32) -> Option<adw::TimedAnimation> {
     let limit = scroll.max_content_height();
     let to = list
         // -1 while the list has no width yet; GTK warns about widths that are too small.
-        .measure(gtk::Orientation::Vertical, if scroll.width() > 0 { scroll.width() } else { -1 })
+        .measure(
+            gtk::Orientation::Vertical,
+            if scroll.width() > 0 {
+                scroll.width()
+            } else {
+                -1
+            },
+        )
         .1
         .min(limit);
     let target = adw::CallbackAnimationTarget::new({
@@ -1111,7 +1141,12 @@ thread_local! {
     static CLOSING: Cell<bool> = const { Cell::new(false) };
 }
 
-fn fade(window: &gtk::Window, to: f64, milliseconds: u32, easing: adw::Easing) -> adw::TimedAnimation {
+fn fade(
+    window: &gtk::Window,
+    to: f64,
+    milliseconds: u32,
+    easing: adw::Easing,
+) -> adw::TimedAnimation {
     if let Some(running) = FADE.take() {
         running.pause();
     }
@@ -1247,7 +1282,7 @@ fn available_actions(state: &UiState) -> Vec<SystemAction> {
 }
 
 fn ask_fallback(state: &Rc<UiState>) {
-    if !manager::enabled() {
+    if !client::enabled() {
         return;
     }
     let query = state.entry.text();
@@ -1262,7 +1297,7 @@ fn ask_fallback(state: &Rc<UiState>) {
 }
 
 fn assistant_query(input: &str) -> Option<&str> {
-    if !manager::enabled() {
+    if !client::enabled() {
         return None;
     }
     let input = input.trim_start();
@@ -1313,7 +1348,7 @@ fn answer(state: &Rc<UiState>, text: &str, proposal: Option<SystemAction>) {
 }
 
 fn ask(state: &Rc<UiState>, text: &str, spoken: bool) {
-    if !manager::enabled() || state.request.borrow().is_some() {
+    if !client::enabled() || state.request.borrow().is_some() {
         return;
     }
     state.assistant.set_visible(false);
@@ -1404,7 +1439,7 @@ fn ask(state: &Rc<UiState>, text: &str, spoken: bool) {
     state.status.set_visible(true);
     let current = state.clone();
     let task = glib::spawn_future_local(async move {
-        let result = current.intelligence.ask(prompt, names).await;
+        let result = client::ask(prompt, names).await;
         current.request.borrow_mut().take();
         match result {
             Ok(intelligence::Reply::Answer(text)) => {

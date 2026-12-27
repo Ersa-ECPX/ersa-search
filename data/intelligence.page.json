@@ -1,0 +1,9 @@
+{
+  "name": "intelligence",
+  "title": "Intelligence",
+  "icon": "starred-symbolic",
+  "section": "System",
+  "search": "intelligence ai assistant model local llm summarize voice speech web search",
+  "bus_name": "org.ersa.Intelligence1",
+  "object_path": "/org/ersa/Intelligence"
+}

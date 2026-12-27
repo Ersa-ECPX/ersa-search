@@ -59,7 +59,7 @@ function progress(parent) {
 }
 
 // The next thing on today's calendar, as a tile beside the weather.
-class NextEvent {
+export class NextEvent {
     constructor(activated) {
         this.actor = new St.Button({style_class: 'ersa-section ersa-tile', can_focus: true,
             accessible_name: 'Open Calendar', x_expand: true});

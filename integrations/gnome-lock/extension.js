@@ -150,6 +150,8 @@ export default class ErsaLock extends Extension {
             this.dressCard(card);
         });
 
+        this.onePlayer(dialog._notificationsBox);
+
         for (const [actor, name] of [[dialog, 'ersa-lock'], [dialog._promptBox, 'ersa-lock-card'],
             [dialog._promptBox, 'ersa-lock-live-card']]) {
             actor.add_style_class_name(name);
@@ -169,6 +171,51 @@ export default class ErsaLock extends Extension {
         actor.get_children().forEach(safely);
         actor.connectObject('child-added', (_, child) => safely(child), this);
         this.undo.push(() => actor.disconnectObject(this));
+    }
+
+    // GNOME gives every player a card of its own. Only one is shown: the one that
+    // started last among those playing, else the one the desktop bar was showing.
+    onePlayer(box) {
+        const players = box._players;
+        if (!players)
+            return;
+        let shown = null;
+        try {
+            const [, name] = GLib.file_get_contents(GLib.build_filenamev([GLib.get_user_runtime_dir(), 'ersa-player']));
+            const wanted = new TextDecoder().decode(name);
+            shown = [...players.keys()].find(player => player._busName === wanted) ?? null;
+        } catch {
+            // The bar has not named one.
+        }
+        const started = new Map();
+        const watched = new Set();
+        let order = 0;
+        const pick = () => {
+            const all = [...players.keys()];
+            for (const player of all) {
+                if (!watched.has(player)) {
+                    watched.add(player);
+                    player.connectObject('changed', pick, this);
+                }
+                if (player.status !== 'Playing')
+                    started.delete(player);
+                else if (!started.has(player))
+                    started.set(player, ++order);
+            }
+            const [latest] = all.filter(player => started.has(player))
+                .sort((a, b) => started.get(b) - started.get(a));
+            shown = latest ?? (all.includes(shown) ? shown : all[0]);
+            for (const [player, message] of players)
+                message.visible = player === shown;
+        };
+        // A card is added after GNOME has recorded its player.
+        box._notificationBox.connectObject('child-added', pick, this);
+        pick();
+        this.undo.push(() => {
+            box._notificationBox.disconnectObject(this);
+            watched.forEach(player => player.disconnectObject(this));
+            players.forEach(message => (message.visible = true));
+        });
     }
 
     // What the password card looks like before a key is pressed. Only a

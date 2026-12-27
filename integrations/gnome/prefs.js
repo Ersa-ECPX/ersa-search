@@ -47,6 +47,16 @@ export default class ErsaDockPreferences extends ExtensionPreferences {
         toggle('show-year-progress', 'Show how much of the year has passed');
         toggle('show-day-progress', 'Show how much of the day has passed');
 
+        section('Desktop widgets');
+        toggle('desktop-clock', 'Clock');
+        toggle('desktop-weather', 'Weather');
+        toggle('desktop-events', 'Up next');
+        toggle('desktop-calendar', 'Calendar');
+        toggle('desktop-battery', 'Battery');
+        const reset = new Adw.ButtonRow({title: 'Put widgets back in their places'});
+        reset.connect('activated', () => settings.reset('widget-positions'));
+        group.add(reset);
+
         section('Applications');
         toggle('show-favorites', 'Show pinned applications');
         toggle('show-running', 'Show running applications');

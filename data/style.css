@@ -323,3 +323,10 @@ window.launcher-window.compact {
   font-size: 13px;
   font-weight: normal;
 }
+
+/* The same soft shadow as the panels of the GNOME bar. */
+.compact .launcher-card,
+.compact .search-box,
+.compact .category-button {
+  box-shadow: 0 8px 20px alpha(#000000, 0.35);
+}

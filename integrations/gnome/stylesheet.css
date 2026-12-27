@@ -222,3 +222,54 @@
 /* The lists a tile opens: Wi-Fi, Bluetooth, tethering, power and sound. */
 .quick-toggle-menu { border-radius: 8px; border: 1px solid rgba(255,255,255,0.12); }
 .quick-toggle-menu .popup-menu-item { border-radius: 8px; }
+
+/* Desktop widgets, after the Ersa sites: mineral charcoal, hairlines, a small
+   capital heading, large tight figures and amber for the one thing that counts. */
+.ersa-widget-card { background-color: #1b2628; border: 1px solid rgba(238,242,237,0.14);
+  border-radius: 8px; padding: 16px; color: #eef2ed; font-family: "Adwaita Sans"; }
+.ersa-widget-card:hover { border-color: rgba(238,242,237,0.28); }
+.ersa-widget-card.clock { background-color: #e9a34b; border-color: #e9a34b; color: #1b2628; }
+.ersa-micro { font-size: 11px; font-weight: 600; letter-spacing: 1px; color: #9eafaa; }
+.ersa-widget-card.clock .ersa-micro, .ersa-widget-card.clock .ersa-caption { color: #1b2628; }
+.ersa-widget-card .ersa-caption { font-size: 12px; color: #9eafaa; }
+.ersa-desktop .ersa-tile, .ersa-desktop .ersa-tile:hover { padding: 0; margin: 0; height: 116px; border: none;
+  border-radius: 0; background-color: transparent; box-shadow: none; color: #eef2ed; }
+.ersa-desktop .ersa-tile .ersa-figure { font-size: 40px; font-weight: 500; letter-spacing: -2px; }
+.ersa-desktop .ersa-tile.accent .ersa-figure { color: #e9a34b; }
+.ersa-desktop .ersa-tile-title { font-size: 13px; font-weight: 600; }
+.ersa-widget-time { font-size: 48px; font-weight: 500; letter-spacing: -3px; }
+.ersa-widget-cell { width: 18px; height: 16px; font-size: 11px; text-align: center; }
+.ersa-widget-cell.dim { color: #9eafaa; }
+.ersa-widget-cell.today { background-color: #e9a34b; color: #1b2628; border-radius: 4px; font-weight: bold; }
+.ersa-desktop .ersa-progress-track { background-color: rgba(238,242,237,0.14); }
+.ersa-desktop .ersa-progress-fill { background-color: #e9a34b; }
+.ersa-widget-charges { spacing: 12px; }
+.ersa-widget-charge { spacing: 4px; }
+.ersa-widget-figure { font-size: 24px; font-weight: 500; letter-spacing: -1px; }
+.ersa-widget-item { font-size: 13px; padding: 2px 0; }
+.ersa-widget-item.done { color: #9eafaa; }
+.ersa-widget-note { font-size: 15px; font-weight: 500; }
+
+/* The Ersa Intelligence card. */
+.ersa-intel { spacing: 12px; padding: 16px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.12);
+  background-color: rgb(54,54,58); color: white; box-shadow: 0 8px 24px rgba(0,0,0,0.35); }
+.ersa-intel .ersa-micro { color: rgba(255,255,255,0.6); }
+.ersa-intel-group, .ersa-intel-row { spacing: 8px; }
+.ersa-intel-preview { font-size: 12px; color: rgba(255,255,255,0.6); }
+.ersa-intel-button { height: 32px; padding: 0 8px; border-radius: 4px; font-size: 12px; font-weight: 600;
+  background-color: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.12); }
+.ersa-intel-button:hover, .ersa-intel-button:focus { background-color: rgba(255,255,255,0.16); }
+.ersa-intel-button.accent { background-color: #e9a34b; border-color: #e9a34b; color: #1b2628; }
+.ersa-intel-scroll { max-height: 240px; }
+.ersa-intel-answer { font-size: 13px; }
+.ersa-intel-entry { min-height: 32px; border-radius: 4px; padding: 0 12px; font-size: 13px; }
+
+/* One soft shadow under everything that floats. */
+.ersa-widget, .ersa-center, .ersa-control.quick-settings, .ersa-menu .popup-menu-content, .ersa-widget-card,
+.quick-toggle-menu, #notification-container .notification-banner, .osd-window {
+  box-shadow: 0 8px 24px rgba(0,0,0,0.35); }
+
+/* Seven columns of dates need the width the other cards give to padding. */
+.ersa-widget-card.calendar { padding: 16px 12px; }
+.ersa-widget-blocks { spacing: 4px; }
+.ersa-widget-card.clock .ersa-widget-item, .ersa-widget-card.clock .ersa-widget-note { color: #1b2628; }

@@ -1,623 +1,430 @@
-use crate::models::{self, Model};
+//! The Ersa Intelligence window, for systems without Deck. It draws the same page description Deck does, one sidebar entry per
+//! group, and only talks to `org.ersa.Intelligence1`.
+use std::{cell::RefCell, collections::HashMap, os::unix::process::CommandExt, rc::Rc};
+
 use adw::prelude::*;
+use gio::prelude::*;
+use glib::variant::ToVariant;
 use libadwaita as adw;
-use std::{
-    cell::RefCell,
-    os::unix::process::CommandExt,
-    path::PathBuf,
-    process::{Child, Command, Stdio},
-    rc::Rc,
-    time::Duration,
-};
+use serde_json::Value;
 
-fn position_path() -> PathBuf {
-    glib::user_config_dir().join("ersa-search/position")
+use crate::service::{NAME, PATH, PROVIDER};
+
+struct Window {
+    bus: gio::DBusConnection,
+    window: adw::ApplicationWindow,
+    sidebar: gtk::ListBox,
+    stack: gtk::Stack,
+    title: adw::NavigationPage,
+    split: adw::NavigationSplitView,
+    banner: adw::Banner,
+    // Set while the rows are being filled, so that filling them changes nothing.
+    drawing: std::cell::Cell<bool>,
+    names: RefCell<Vec<String>>,
+    // The bars on show, moved in place as a download goes on.
+    bars: RefCell<HashMap<String, (gtk::ProgressBar, gtk::Label)>>,
 }
 
-pub fn gnome() -> bool {
-    std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|desktop| {
-        desktop.split(':').any(|name| name.eq_ignore_ascii_case("GNOME"))
-    })
-}
-
-pub fn bottom_right() -> bool {
-    std::fs::read_to_string(position_path()).is_ok_and(|value| value.trim() == "bottom-right")
-}
-
-fn web_flag() -> PathBuf {
-    glib::user_config_dir().join("ersa-search/web.disabled")
-}
-
-pub fn web_enabled() -> bool {
-    enabled() && !web_flag().exists()
-}
-
-fn flag() -> PathBuf {
-    glib::user_config_dir().join("ersa-search/intelligence.disabled")
-}
-
-pub fn enabled() -> bool {
-    !flag().exists()
-}
-
-fn set_enabled(value: bool) -> std::io::Result<()> {
-    set_flag(flag(), value)
-}
-
-fn set_flag(flag: PathBuf, value: bool) -> std::io::Result<()> {
-    if value {
-        if flag.exists() {
-            std::fs::remove_file(flag)?;
-        }
+/// A share of the whole, or a pulse when there is none to tell.
+fn fill(bar: &gtk::ProgressBar, value: f64) {
+    if value < 0.0 {
+        bar.pulse();
     } else {
-        std::fs::create_dir_all(flag.parent().unwrap())?;
-        std::fs::write(flag, b"disabled\n")?;
-    }
-    Ok(())
-}
-
-fn setup_script() -> PathBuf {
-    let installed = glib::user_data_dir().join("ersa-search/scripts/setup-intelligence.sh");
-    if installed.is_file() {
-        installed
-    } else {
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("scripts/setup-intelligence.sh")
+        bar.set_fraction(value);
     }
 }
 
-fn ready(key: &str) -> bool {
-    let data = glib::user_data_dir().join("ersa-search");
-    match key {
-        "model" => models::selected().ready(),
-        "whisper" => std::env::var_os("ERSA_WHISPER_MODEL")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| {
-                let file = data.join("ggml-base.en.bin");
-                if file.is_file() {
-                    file
-                } else {
-                    glib::home_dir().join("Dev/whisper.cpp/models/ggml-base.en.bin")
-                }
-            })
-            .is_file(),
-        "piper" => {
-            let model = std::env::var_os("ERSA_PIPER_MODEL")
-                .map(PathBuf::from)
-                .unwrap_or_else(|| data.join("voices/en_US-lessac-medium.onnx"));
-            model.is_file()
-                && model.with_extension("onnx.json").is_file()
-                && (data.join("piper/bin/python").is_file()
-                    || std::env::var_os("ERSA_PIPER_CLI").is_some())
-        }
-        _ => false,
+pub fn run() -> glib::ExitCode {
+    // Where Deck is installed, it is the one place these are set.
+    if let Some(deck) = glib::find_program_in_path("ersa-deck") {
+        let error = std::process::Command::new(deck)
+            .args(["--page", "intelligence"])
+            .exec();
+        eprintln!("Deck: {error}");
     }
+    adw::init().expect("libadwaita initialization failed");
+    let app = adw::Application::builder()
+        .application_id("net.ersa.Intelligence")
+        .build();
+    app.connect_activate(|app| match app.windows().first() {
+        Some(window) => window.present(),
+        None => build(app),
+    });
+    app.run_with_args(&["ersa-search"])
 }
 
-struct Task {
-    child: Child,
-    key: &'static str,
-    model: Option<Model>,
-}
-
-impl Drop for Task {
-    fn drop(&mut self) {
-        if self.child.try_wait().ok().flatten().is_none() {
-            // The installer and its download subprocesses share a dedicated process group.
-            unsafe {
-                libc::kill(-(self.child.id() as i32), libc::SIGTERM);
-            }
-            let _ = self.child.wait();
-        }
-    }
-}
-
-type ActiveTask = Rc<RefCell<Option<Task>>>;
-
-fn start(task: &ActiveTask, key: &'static str, status: &gtk::Label) {
-    task.borrow_mut().take();
-    let mut command = if key == "delete" {
-        let Model::Hub(id) = models::selected() else {
-            return;
-        };
-        let mut command = Command::new("sh");
-        command
-            .arg("-c")
-            .arg(
-                r#"
-            if [ ! -S "$1" ]; then "$2" service start || exit 1; fi
-            exec curl -q -fsS --noproxy '*' --max-time 20 --unix-socket "$1" \
-                --request DELETE --get --data-urlencode "model=$3" http://localhost/models
-        "#,
-            )
-            .arg("ersa-delete")
-            .arg(crate::intelligence::service_socket())
-            .arg(crate::intelligence::llama())
-            .arg(id);
-        command
-    } else if key == "model" {
-        let Model::Hub(id) = models::selected() else {
-            status.set_text("Choose an existing GGUF file.");
-            return;
-        };
-        let mut command = Command::new(crate::intelligence::llama());
-        command.args(["download", "-hf", &id, "--no-mmproj"]);
-        command
-    } else {
-        let mut command = Command::new("sh");
-        command.arg(setup_script()).arg(key);
-        command
-    };
-    let result = command
-        .process_group(0)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::inherit())
-        .spawn();
-    match result {
-        Ok(child) => {
-            let model = matches!(key, "model" | "delete").then(models::selected);
-            *task.borrow_mut() = Some(Task { child, key, model });
-            status.set_text(match key {
-                "delete" => "Deleting model…",
-                "disable" => "Stopping Intelligence…",
-                "enable" => "Starting Intelligence…",
-                _ => "Downloading…",
-            });
-        }
-        Err(_) => status.set_text("Could not start setup."),
-    }
-}
-
-pub fn build(app: &adw::Application) {
+fn build(app: &adw::Application) {
     let window = adw::ApplicationWindow::builder()
         .application(app)
         .title("Ersa Intelligence")
-        .default_width(420)
-        .resizable(false)
+        .default_width(860)
+        .default_height(600)
+        .width_request(360)
+        .height_request(360)
         .build();
-    let body = gtk::Box::new(gtk::Orientation::Vertical, 12);
-    body.add_css_class("intelligence-settings");
-    let header = adw::HeaderBar::new();
-    header.add_css_class("flat");
-    body.append(&header);
-    let master = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-    master.add_css_class("intelligence-row");
-    let title = gtk::Label::new(Some("Ersa Intelligence"));
-    title.set_xalign(0.);
-    title.set_hexpand(true);
-    title.add_css_class("heading");
-    master.append(&title);
-    let switch = gtk::Switch::builder()
-        .active(enabled())
-        .valign(gtk::Align::Center)
-        .build();
-    master.append(&switch);
-    body.append(&master);
-    let group = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    group.add_css_class("intelligence-group");
-    body.append(&group);
-    let status = gtk::Label::new(None);
-    status.set_wrap(true);
-    status.add_css_class("dim-label");
-    let web = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-    web.add_css_class("intelligence-row");
-    let web_text = gtk::Box::new(gtk::Orientation::Vertical, 3);
-    web_text.set_hexpand(true);
-    let web_title = gtk::Label::new(Some("Web search"));
-    web_title.set_xalign(0.);
-    let web_detail = gtk::Label::new(Some("DuckDuckGo · Wikipedia fallback"));
-    if std::env::var_os("BRAVE_SEARCH_API_KEY").is_some() {
-        web_detail.set_text("Brave Search API");
-    }
-    web_detail.set_xalign(0.);
-    web_detail.add_css_class("dim-label");
-    web_detail.add_css_class("caption");
-    web_text.append(&web_title);
-    web_text.append(&web_detail);
-    web.append(&web_text);
-    let web_switch = gtk::Switch::builder()
-        .active(!web_flag().exists())
-        .valign(gtk::Align::Center)
-        .build();
-    let feedback = status.clone();
-    web_switch.connect_state_set(move |widget, active| {
-        if set_flag(web_flag(), active).is_ok() {
-            widget.set_state(active);
-        } else {
-            feedback.set_text("Could not save web search preference.");
-        }
-        glib::Propagation::Stop
-    });
-    web.append(&web_switch);
-    body.append(&web);
-    let placement = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-    placement.add_css_class("intelligence-row");
-    let caption = gtk::Label::new(Some(if gnome() { "Results card" } else { "Launcher position" }));
-    caption.set_xalign(0.);
-    caption.set_hexpand(true);
-    placement.append(&caption);
-    let position = if gnome() {
-        gtk::DropDown::from_strings(&["Below search", "Above search"])
-    } else {
-        gtk::DropDown::from_strings(&["Bottom center", "Bottom right"])
+    let Ok(bus) = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE) else {
+        window.set_content(Some(
+            &adw::StatusPage::builder()
+                .title("There is no session bus")
+                .build(),
+        ));
+        window.present();
+        return;
     };
-    position.set_selected(u32::from(bottom_right()));
-    position.set_valign(gtk::Align::Center);
-    let feedback = status.clone();
-    position.connect_selected_notify(move |choice| {
-        let path = position_path();
-        let value = if choice.selected() == 1 {
-            "bottom-right"
-        } else {
-            "bottom-center"
-        };
-        if std::fs::create_dir_all(path.parent().unwrap())
-            .and_then(|_| std::fs::write(&path, value))
-            .is_err()
-        {
-            feedback.set_text("Could not save launcher position.");
-            choice.set_selected(u32::from(bottom_right()));
-        }
+
+    let sidebar = gtk::ListBox::new();
+    sidebar.add_css_class("navigation-sidebar");
+    let side = adw::ToolbarView::new();
+    side.add_top_bar(&adw::HeaderBar::new());
+    side.set_content(Some(
+        &gtk::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .child(&sidebar)
+            .build(),
+    ));
+
+    let stack = gtk::Stack::new();
+    stack.set_transition_type(gtk::StackTransitionType::Crossfade);
+    let banner = adw::Banner::new("");
+    let view = adw::ToolbarView::new();
+    view.add_top_bar(&adw::HeaderBar::new());
+    view.add_top_bar(&banner);
+    view.set_content(Some(&stack));
+    let title = adw::NavigationPage::new(&view, "Ersa Intelligence");
+
+    let split = adw::NavigationSplitView::new();
+    split.set_min_sidebar_width(200.0);
+    split.set_sidebar(Some(&adw::NavigationPage::new(&side, "Intelligence")));
+    split.set_content(Some(&title));
+    window.set_content(Some(&split));
+    let narrow = adw::Breakpoint::new(
+        adw::BreakpointCondition::parse("max-width: 560sp").expect("valid condition"),
+    );
+    narrow.add_setter(&split, "collapsed", Some(&true.to_value()));
+    window.add_breakpoint(narrow);
+
+    let this = Rc::new(Window {
+        bus: bus.clone(),
+        window: window.clone(),
+        sidebar: sidebar.clone(),
+        stack,
+        title,
+        split,
+        banner,
+        drawing: Default::default(),
+        names: Default::default(),
+        bars: Default::default(),
     });
-    placement.append(&position);
-    body.append(&placement);
-    let task: ActiveTask = Rc::new(RefCell::new(None));
-    let mut rows = Vec::new();
-    let (picker, forget) = model_picker(&window, &group, &status);
-    let download = gtk::Button::new();
-    download.set_valign(gtk::Align::Center);
-    let model_task = task.clone();
-    let feedback = status.clone();
-    download.connect_clicked(move |_| {
-        if model_task.borrow().is_some() {
-            model_task.borrow_mut().take();
-            feedback.set_text("Download stopped.");
-        } else if enabled() {
-            start(&model_task, "model", &feedback);
-        }
-    });
-    let buttons = gtk::Box::new(gtk::Orientation::Vertical, 4);
-    buttons.set_valign(gtk::Align::Center);
-    buttons.append(&download);
-    let remove = gtk::Button::with_label("Delete");
-    remove.add_css_class("flat");
-    remove.add_css_class("destructive-action");
-    let owner = window.downgrade();
-    let active = task.clone();
-    let feedback = status.clone();
-    remove.connect_clicked(move |_| {
-        let Some(parent) = owner.upgrade() else { return };
-        let model = models::selected();
-        if matches!(model, Model::File(_)) {
-            if forget() {
-                feedback.set_text("Local file removed from the selection.");
+    let moving = this.clone();
+    let progress = bus.subscribe_to_signal(
+        Some(NAME),
+        Some(PROVIDER),
+        Some("Progress"),
+        Some(PATH),
+        None,
+        gio::DBusSignalFlags::NONE,
+        move |signal| {
+            if let Some((id, value, text)) = signal.parameters.get::<(String, f64, String)>()
+                && let Some((bar, label)) = moving.bars.borrow().get(&id)
+            {
+                fill(bar, value);
+                label.set_label(&text);
             }
+        },
+    );
+    std::mem::forget(progress);
+    let shown = this.clone();
+    sidebar.connect_row_selected(move |_, row| {
+        let Some(row) = row else { return };
+        let Some(name) = shown.names.borrow().get(row.index() as usize).cloned() else {
             return;
-        }
-        let dialog = adw::AlertDialog::new(Some("Delete downloaded model?"),
-            Some(&format!("Remove {} from the shared llama.cpp cache? Other apps may need to download it again.", model.label())));
-        dialog.add_response("cancel", "Cancel");
-        dialog.add_response("delete", "Delete");
-        dialog.set_response_appearance("delete", adw::ResponseAppearance::Destructive);
-        dialog.set_default_response(Some("cancel"));
-        dialog.set_close_response("cancel");
-        let active = active.clone();
-        let feedback = feedback.clone();
-        dialog.connect_response(None, move |_, response| {
-            if response == "delete" && active.borrow().is_none() && models::selected() == model {
-                start(&active, "delete", &feedback);
-            }
-        });
-        dialog.present(Some(&parent));
-    });
-    buttons.append(&remove);
-    picker.append(&buttons);
-    rows.push(("model", download));
-    for (key, title, detail, icon) in [
-        (
-            "whisper",
-            "Whisper · Base English",
-            "Voice input",
-            "audio-input-microphone-symbolic",
-        ),
-        (
-            "piper",
-            "Piper · Lessac",
-            "Spoken replies",
-            "audio-volume-high-symbolic",
-        ),
-    ] {
-        let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-        row.add_css_class("intelligence-row");
-        let image = if let Some(bytes) = crate::system_icon(icon) {
-            gtk::Image::from_gicon(&gio::BytesIcon::new(&glib::Bytes::from_static(bytes)))
-        } else {
-            gtk::Image::from_icon_name(icon)
         };
-        image.set_pixel_size(22);
-        row.append(&image);
-        let labels = gtk::Box::new(gtk::Orientation::Vertical, 3);
-        labels.set_hexpand(true);
-        let name = gtk::Label::new(Some(title));
-        name.set_xalign(0.);
-        let subtitle = gtk::Label::new(Some(detail));
-        subtitle.set_xalign(0.);
-        subtitle.add_css_class("dim-label");
-        subtitle.add_css_class("caption");
-        labels.append(&name);
-        labels.append(&subtitle);
-        row.append(&labels);
-        let button = gtk::Button::new();
-        button.set_valign(gtk::Align::Center);
-        let active = task.clone();
-        let feedback = status.clone();
-        button.connect_clicked(move |_| {
-            if active.borrow().is_some() {
-                active.borrow_mut().take();
-                feedback.set_text("Download stopped.");
-            } else if enabled() {
-                start(&active, key, &feedback);
-            }
-        });
-        row.append(&button);
-        group.append(&row);
-        rows.push((key, button));
-    }
-    body.append(&status);
-    let active = task.clone();
-    let feedback = status.clone();
-    switch.connect_state_set(move |switch, value| {
-        if set_enabled(value).is_err() {
-            feedback.set_text("Could not save your preference.");
-            return glib::Propagation::Stop;
-        }
-        switch.set_state(value);
-        start(&active, if value { "enable" } else { "disable" }, &feedback);
-        glib::Propagation::Stop
+        shown.stack.set_visible_child_name(&name);
+        shown.title.set_title(&name);
+        shown.split.set_show_content(true);
     });
-    let closing = task.clone();
-    window.connect_close_request(move |_| {
-        if closing
-            .borrow()
-            .as_ref()
-            .is_some_and(|job| matches!(job.key, "enable" | "disable" | "delete"))
-        {
-            return glib::Propagation::Stop;
-        }
-        closing.borrow_mut().take();
-        glib::Propagation::Proceed
-    });
-    let weak = window.downgrade();
-    let refresh = move || {
-        if weak.upgrade().is_none() {
-            return glib::ControlFlow::Break;
-        }
-        let mut current = task.borrow_mut();
-        if let Some(job) = current.as_mut() {
-            match job.child.try_wait() {
-                Ok(None) => (),
-                result => {
-                    let ok = result.is_ok_and(|code| code.is_some_and(|code| code.success()));
-                    let model = job.model.clone();
-                    let key = job.key;
-                    if ok && let Some(model) = &model {
-                        if model.mark_removed(key == "delete").is_err() {
-                            status.set_text("Could not update the saved model status.");
-                            current.take();
-                            return glib::ControlFlow::Continue;
-                        }
-                    }
-                    status.set_text(if key == "delete" && !ok {
-                        "Could not delete this model. Check that llama is running and the model is idle."
-                    } else if key == "delete" {
-                        "Model deleted. Choose another model or download it again."
-                    } else if key == "model" && ok {
-                        "Model downloaded."
-                    } else if !ok {
-                        "Setup failed. Check your connection and try again."
-                    } else if enabled() {
-                        "Intelligence is on."
-                    } else {
-                        "Intelligence is off."
-                    });
-                    current.take();
-                }
-            }
-        }
-        web_switch.set_sensitive(enabled());
-        switch.set_sensitive(
-            !current
-                .as_ref()
-                .is_some_and(|job| matches!(job.key, "enable" | "disable" | "delete")),
-        );
-        picker
-            .first_child()
-            .unwrap()
-            .set_sensitive(enabled() && current.is_none());
-        let selected = models::selected();
-        let local = matches!(selected, Model::File(_));
-        remove.set_label(if local { "Forget" } else { "Delete" });
-        remove.set_visible(local || (selected.ready() && !selected.removed()));
-        remove.set_sensitive(current.is_none());
-        for (key, button) in &rows {
-            let downloading = current.as_ref().is_some_and(|job| job.key == *key);
-            let installed = ready(key) && (*key != "model" || !selected.removed());
-            button.set_label(if downloading {
-                "Cancel"
-            } else if installed {
-                "Installed"
-            } else {
-                "Download"
-            });
-            button.set_sensitive(
-                downloading
-                    || (enabled()
-                        && !installed
-                        && current.is_none()
-                        && (*key != "model" || matches!(models::selected(), Model::Hub(_)))),
-            );
-        }
-        glib::ControlFlow::Continue
-    };
-    let scroll = gtk::ScrolledWindow::builder()
-        .hscrollbar_policy(gtk::PolicyType::Never)
-        .propagate_natural_height(true)
-        .max_content_height(650)
-        .child(&body)
-        .build();
-    window.set_content(Some(&scroll));
+    let changed = this.clone();
+    let subscription = bus.subscribe_to_signal(
+        Some(NAME),
+        Some(PROVIDER),
+        Some("Changed"),
+        Some(PATH),
+        None,
+        gio::DBusSignalFlags::NONE,
+        move |_| changed.clone().load(),
+    );
+    // The subscription lasts as long as the window.
+    std::mem::forget(subscription);
+    this.load();
     window.present();
-    refresh();
-    glib::timeout_add_local(Duration::from_millis(400), refresh);
 }
 
-fn model_picker(
-    parent: &adw::ApplicationWindow,
-    group: &gtk::Box,
-    status: &gtk::Label,
-) -> (gtk::Box, impl Fn() -> bool + use<>) {
-    let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    row.add_css_class("intelligence-row");
-    let controls = gtk::Box::new(gtk::Orientation::Vertical, 6);
-    controls.set_hexpand(true);
-    let title = gtk::Label::new(Some("Language model"));
-    title.set_xalign(0.);
-    title.add_css_class("dim-label");
-    title.add_css_class("caption");
-    controls.append(&title);
-    let current = models::selected();
-    let mut models = vec![
-        Model::Hub(models::DEFAULT.to_owned()),
-        Model::Hub(models::BALANCED.to_owned()),
-        Model::Hub("ggml-org/Qwen3.5-0.8B-GGUF:Q8_0".into()),
-        Model::Hub("ggml-org/LFM3-1.7B-GGUF:Q8_0".into()),
-    ];
-    if !models.contains(&current) {
-        models.push(current.clone());
+impl Window {
+    fn call(
+        self: &Rc<Self>,
+        method: &'static str,
+        parameters: Option<glib::Variant>,
+        done: impl FnOnce(Rc<Self>, glib::Variant) + 'static,
+    ) {
+        let this = self.clone();
+        self.bus.call(
+            Some(NAME),
+            PATH,
+            PROVIDER,
+            method,
+            parameters.as_ref(),
+            None,
+            gio::DBusCallFlags::NONE,
+            30_000,
+            gio::Cancellable::NONE,
+            move |result| match result {
+                Ok(reply) => done(this, reply),
+                Err(mut error) => {
+                    gio::DBusError::strip_remote_error(&mut error);
+                    this.banner.set_title(error.message());
+                    this.banner.set_revealed(true);
+                }
+            },
+        );
     }
-    let labels = gtk::StringList::new(&[]);
-    for model in &models {
-        labels.append(&model.label());
+
+    fn load(self: Rc<Self>) {
+        self.call("Describe", None, |this, reply| {
+            let page = reply.get::<(String,)>().map(|(page,)| page);
+            if let Some(page) = page.and_then(|page| serde_json::from_str(&page).ok()) {
+                this.draw(&page);
+            }
+        });
     }
-    let choices = gtk::DropDown::new(Some(labels.clone()), None::<gtk::Expression>);
-    choices.set_hexpand(true);
-    choices.set_selected(models.iter().position(|m| m == &current).unwrap() as u32);
-    choices.set_tooltip_text(Some("Model for answers, actions and summaries"));
-    let models = Rc::new(RefCell::new(models));
-    let options = models.clone();
-    let message = status.clone();
-    choices.connect_selected_notify(move |choice| {
-        if let Some(model) = options.borrow().get(choice.selected() as usize) {
-            if model.save().is_err() {
-                message.set_text("Could not save the model choice.");
-            } else if model.removed() {
-                message.set_text("Download this model to use it again.");
-            } else if model.ready() {
-                message.set_text("Selected for the next request.");
-            } else {
-                message.set_text("Download the model or ask Ersa to load it.");
-            }
-        }
-    });
-    controls.append(&choices);
-    let custom = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-    let browse = gtk::Button::with_label("Local GGUF");
-    let hub = gtk::Button::with_label("Hugging Face");
-    browse.add_css_class("flat");
-    hub.add_css_class("flat");
-    custom.append(&browse);
-    custom.append(&hub);
-    controls.append(&custom);
-    let input = gtk::Entry::builder()
-        .placeholder_text("owner/repo:Q4_K_M")
-        .visible(false)
-        .build();
-    controls.append(&input);
-    input.set_width_chars(18);
-    let field = input.clone();
-    hub.connect_clicked(move |_| {
-        field.set_visible(!field.get_visible());
-        if field.get_visible() {
-            field.grab_focus();
-        }
-    });
-    let chosen = choices.clone();
-    let forget_options = models.clone();
-    let forget_labels = labels.clone();
-    let forget = move || {
-        let index = choices.selected() as usize;
-        if !matches!(forget_options.borrow().get(index), Some(Model::File(_))) {
-            return false;
-        }
-        if Model::Hub(models::DEFAULT.into()).save().is_err() {
-            return false;
-        }
-        choices.set_selected(0);
-        forget_options.borrow_mut().remove(index);
-        forget_labels.remove(index as u32);
-        true
-    };
-    let select = Rc::new(move |model: Model| {
-        let index = {
-            let mut options = models.borrow_mut();
-            if let Some(index) = options.iter().position(|m| m == &model) {
-                index
-            } else {
-                labels.append(&model.label());
-                options.push(model);
-                options.len() - 1
-            }
-        };
-        chosen.set_selected(index as u32);
-    });
-    let choose = select.clone();
-    let message = status.clone();
-    input.connect_activate(move |field| {
-        let value = field.text();
-        let id = value.trim();
-        if !models::valid_id(id) {
-            message.set_text("Use owner/repository:quantization, such as Q4_K_M.");
+
+    fn set(self: &Rc<Self>, id: &str, value: glib::Variant) {
+        if self.drawing.get() {
             return;
         }
-        choose(Model::Hub(id.to_string()));
-        field.set_visible(false);
-    });
-    let parent = parent.downgrade();
-    let message = status.clone();
-    browse.connect_clicked(move |_| {
-        let Some(parent) = parent.upgrade() else {
-            return;
+        // A refusal is shown, and the rows go back to what is really set.
+        let this = self.clone();
+        let parameters = (id, value).to_variant();
+        self.bus.call(
+            Some(NAME),
+            PATH,
+            PROVIDER,
+            "Set",
+            Some(&parameters),
+            None,
+            gio::DBusCallFlags::NONE,
+            30_000,
+            gio::Cancellable::NONE,
+            move |result| {
+                if let Err(mut error) = result {
+                    gio::DBusError::strip_remote_error(&mut error);
+                    let message = error.message().to_owned();
+                    this.call("Describe", None, move |this, reply| {
+                        let page = reply.get::<(String,)>().map(|(page,)| page);
+                        if let Some(page) = page.and_then(|page| serde_json::from_str(&page).ok()) {
+                            this.draw(&page);
+                        }
+                        this.banner.set_title(&message);
+                        this.banner.set_revealed(true);
+                    });
+                }
+            },
+        );
+    }
+
+    fn draw(self: &Rc<Self>, page: &Value) {
+        self.drawing.set(true);
+        let message = page["message"].as_str().unwrap_or_default();
+        self.banner.set_title(message);
+        self.banner.set_revealed(!message.is_empty());
+        let current = self.stack.visible_child_name();
+        while let Some(row) = self.sidebar.row_at_index(0) {
+            self.sidebar.remove(&row);
+        }
+        while let Some(child) = self.stack.first_child() {
+            self.stack.remove(&child);
+        }
+        let mut names = Vec::new();
+        self.bars.borrow_mut().clear();
+        for (index, group) in page["groups"].as_array().into_iter().flatten().enumerate() {
+            let name = group["title"].as_str().unwrap_or("General").to_owned();
+            let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+            row.set_margin_top(8);
+            row.set_margin_bottom(8);
+            row.set_margin_start(4);
+            row.append(&gtk::Image::from_icon_name(
+                group["icon"]
+                    .as_str()
+                    .unwrap_or("preferences-system-symbolic"),
+            ));
+            row.append(&gtk::Label::new(Some(&name)));
+            self.sidebar.append(&row);
+
+            let preferences = adw::PreferencesPage::new();
+            let rows = adw::PreferencesGroup::new();
+            if index == 0 {
+                rows.set_description(page["description"].as_str());
+            }
+            for spec in group["rows"].as_array().into_iter().flatten() {
+                rows.add(&self.row(spec));
+            }
+            preferences.add(&rows);
+            self.stack.add_named(&preferences, Some(&name));
+            names.push(name);
+        }
+        let selected = current
+            .and_then(|current| names.iter().position(|name| *name == current.as_str()))
+            .unwrap_or(0);
+        *self.names.borrow_mut() = names;
+        let show = self.split.shows_content();
+        if let Some(row) = self.sidebar.row_at_index(selected as i32) {
+            self.sidebar.select_row(Some(&row));
+        }
+        self.split.set_show_content(show);
+        self.drawing.set(false);
+    }
+
+    fn row(self: &Rc<Self>, spec: &Value) -> gtk::Widget {
+        let text = |key: &str| spec[key].as_str().unwrap_or_default().to_owned();
+        let (id, title, subtitle) = (text("id"), text("title"), text("subtitle"));
+        let sensitive = spec["sensitive"].as_bool().unwrap_or(true);
+        let this = self.clone();
+        if spec["kind"].as_str() == Some("progress") {
+            let body = gtk::Box::new(gtk::Orientation::Vertical, 8);
+            for side in [gtk::Widget::set_margin_top, gtk::Widget::set_margin_bottom] {
+                side(body.upcast_ref(), 12);
+            }
+            body.set_margin_start(12);
+            body.set_margin_end(12);
+            let heading = gtk::Label::new(Some(&title));
+            heading.set_xalign(0.0);
+            let bar = gtk::ProgressBar::new();
+            fill(&bar, spec["value"].as_f64().unwrap_or(-1.0));
+            let label = gtk::Label::new(Some(&subtitle));
+            label.set_xalign(0.0);
+            label.add_css_class("dim-label");
+            label.add_css_class("caption");
+            body.append(&heading);
+            body.append(&bar);
+            body.append(&label);
+            let row = adw::PreferencesRow::new();
+            row.set_child(Some(&body));
+            row.set_activatable(false);
+            self.bars.borrow_mut().insert(id, (bar, label));
+            return row.upcast();
+        }
+        let widget: adw::PreferencesRow = match spec["kind"].as_str().unwrap_or_default() {
+            "switch" => {
+                let row = adw::SwitchRow::new();
+                row.set_subtitle(&subtitle);
+                row.set_active(spec["value"].as_bool().unwrap_or(false));
+                row.connect_active_notify(move |row| this.set(&id, row.is_active().to_variant()));
+                row.upcast()
+            }
+            "choice" => {
+                let choices: Vec<(String, String)> = spec["choices"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|choice| {
+                        Some((
+                            choice[0].as_str()?.to_owned(),
+                            choice[1].as_str()?.to_owned(),
+                        ))
+                    })
+                    .collect();
+                let labels: Vec<&str> = choices.iter().map(|(_, label)| label.as_str()).collect();
+                let row = adw::ComboRow::new();
+                row.set_model(Some(&gtk::StringList::new(&labels)));
+                let value = text("value");
+                let selected = choices.iter().position(|(id, _)| *id == value);
+                row.set_selected(selected.unwrap_or(0) as u32);
+                row.connect_selected_notify(move |row| {
+                    if let Some((value, _)) = choices.get(row.selected() as usize) {
+                        this.set(&id, value.to_variant());
+                    }
+                });
+                row.upcast()
+            }
+            "entry" => {
+                let row = adw::EntryRow::new();
+                row.set_show_apply_button(true);
+                row.set_text(&text("value"));
+                row.connect_apply(move |row| this.set(&id, row.text().to_variant()));
+                row.upcast()
+            }
+            kind => {
+                let row = adw::ActionRow::new();
+                row.set_subtitle(&subtitle);
+                let button = gtk::Button::with_label(&text("label"));
+                button.set_valign(gtk::Align::Center);
+                if spec["destructive"].as_bool() == Some(true) {
+                    button.add_css_class("destructive-action");
+                }
+                row.add_suffix(&button);
+                if kind == "file" {
+                    let patterns: Vec<String> = spec["patterns"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(|pattern| pattern.as_str().map(str::to_owned))
+                        .collect();
+                    button.connect_clicked(move |_| this.choose_file(id.clone(), &patterns));
+                } else {
+                    let confirm = spec["confirm"].as_str().map(str::to_owned);
+                    let (label, heading) = (text("label"), title.clone());
+                    button.connect_clicked(move |_| match &confirm {
+                        Some(body) => this.confirm(&heading, body, &label, id.clone()),
+                        None => this.act(id.clone()),
+                    });
+                }
+                row.upcast()
+            }
         };
+        widget.set_use_markup(false);
+        widget.set_title(&title);
+        widget.set_sensitive(sensitive);
+        widget.upcast()
+    }
+
+    fn act(self: &Rc<Self>, id: String) {
+        self.call("Run", Some((id,).to_variant()), |_, _| {});
+    }
+
+    fn confirm(self: &Rc<Self>, heading: &str, body: &str, label: &str, id: String) {
+        let dialog = adw::AlertDialog::new(Some(heading), Some(body));
+        dialog.add_response("cancel", "Cancel");
+        dialog.add_response("yes", label);
+        dialog.set_response_appearance("yes", adw::ResponseAppearance::Destructive);
+        dialog.set_close_response("cancel");
+        let this = self.clone();
+        dialog.connect_response(Some("yes"), move |_, _| this.act(id.clone()));
+        dialog.present(Some(&self.window));
+    }
+
+    fn choose_file(self: &Rc<Self>, id: String, patterns: &[String]) {
         let chooser = gtk::FileChooserNative::new(
-            Some("Select a GGUF model"),
-            Some(&parent),
+            None,
+            Some(&self.window),
             gtk::FileChooserAction::Open,
-            Some("Select"),
-            Some("Cancel"),
+            None,
+            None,
         );
         let filter = gtk::FileFilter::new();
-        filter.add_pattern("*.gguf");
-        filter.add_pattern("*.GGUF");
+        patterns
+            .iter()
+            .for_each(|pattern| filter.add_pattern(pattern));
         chooser.add_filter(&filter);
-        let choose = select.clone();
-        let message = message.clone();
-        chooser.connect_response(move |dialog, response| {
-            if response == gtk::ResponseType::Accept {
-                if let Some(path) = dialog
-                    .file()
-                    .and_then(|file| file.path())
-                    .filter(|path| models::is_gguf(path))
-                {
-                    choose(Model::File(path));
-                } else {
-                    message.set_text("Choose a readable GGUF model.");
-                }
+        let this = self.clone();
+        // The chooser must be kept alive until it answers.
+        let keep = Rc::new(RefCell::new(Some(chooser.clone())));
+        chooser.connect_response(move |chooser, response| {
+            if response == gtk::ResponseType::Accept
+                && let Some(path) = chooser.file().and_then(|file| file.path())
+            {
+                this.set(&id, path.display().to_string().to_variant());
             }
-            dialog.destroy();
+            keep.borrow_mut().take();
         });
         chooser.show();
-    });
-    row.append(&controls);
-    group.append(&row);
-    (row, forget)
+    }
 }

@@ -14,7 +14,7 @@ pub fn attach(state: &Rc<UiState>) {
     let update = action.clone();
     let refresh = move |entry: &gtk::Entry| {
         update.set_enabled(
-            entry.is_editable() && entry.selection_bounds().is_some() && crate::manager::enabled(),
+            entry.is_editable() && entry.selection_bounds().is_some() && crate::client::enabled(),
         );
     };
     refresh(&entry);
@@ -33,7 +33,7 @@ pub fn attach(state: &Rc<UiState>) {
     let weak = Rc::downgrade(state);
     action.connect_activate(move |_, _| {
         let Some(state) = weak.upgrade() else { return };
-        if state.request.borrow().is_some() || !crate::manager::enabled() {
+        if state.request.borrow().is_some() || !crate::client::enabled() {
             return;
         }
         let Some((start, end)) = state.entry.selection_bounds() else {
@@ -45,9 +45,9 @@ pub fn attach(state: &Rc<UiState>) {
         state.status.set_visible(true);
         let current = state.clone();
         let task = glib::spawn_future_local(async move {
-            let result = current.intelligence.summarize(selected).await;
+            let result = crate::client::transform("summarize", selected).await;
             current.request.borrow_mut().take();
-            if current.generation.get() != generation || !crate::manager::enabled() {
+            if current.generation.get() != generation || !crate::client::enabled() {
                 return;
             }
             current.status.set_visible(false);

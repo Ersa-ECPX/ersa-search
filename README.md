@@ -19,19 +19,18 @@ show a confirmation or let you edit the binding.
 ## Install for your user
 
 Run `./scripts/install.sh` from the project directory. It builds Ersa Search,
-installs `~/.local/bin/ersa-search`, registers the desktop entry, and sets up
-Piper. Use `./scripts/install.sh --without-piper` to skip the voice download.
-The installer registers both Ersa Search and Ersa Intelligence in the app
-menu, starts the launcher and adds a login entry. The Intelligence window
-shows the local models and their download buttons. Choose Bottom center or Bottom right under Launcher position. Its switch defaults to
-on. Turning it off stops recording, speech, downloads and assistant requests.
-It preserves installed models and ordinary search. To open the manager from
-source, run `cargo run -- --intelligence`. Open Ersa Search from the app menu, then
-type `ask what time is it` and press Enter. The clock works without a model.
-Choose the language model in Ersa Intelligence. The default remains Qwen2.5
-1.5B. Choose Qwen3.5 4B Q4_K_M and click Download for the larger model.
-Use Local GGUF to select a file, or enter a Hugging Face model ID in the form
-`owner/repo:Q4_K_M` and press Enter. Choose a text chat or instruct model
+installs `~/.local/bin/ersa-search`, registers the desktop entry and the
+Ersa Intelligence service, starts the launcher and adds a login entry. No model
+is part of the install: set Intelligence up once, and it downloads then.
+
+**Setting it up.** Where Deck (`ersa-deck`) is installed, open its
+**Intelligence** page. Elsewhere, open the **Ersa Intelligence** app. Both draw
+the same page from the service. Turning Intelligence on downloads the chosen
+model (Qwen2.5 1.5B by default); voice input and spoken replies are separate
+downloads. Until the model is there, Search shows no assistant. Then open Ersa
+Search from the app menu, type `ask what time is it` and press Enter. The clock works without a model.
+The **Model** page offers other models, a Hugging Face ID in the form
+`owner/repo:Q4_K_M`, or a GGUF file. Choose a text chat or instruct model
 with a compatible llama.cpp chat template. The selection takes effect on the
 next request, including editor summaries. Ersa uses `ERSA_MODEL` as a default
 only if there is no saved selection. Delete removes the selected downloaded
@@ -144,8 +143,7 @@ default paths. Ersa checks the local Whisper checkout in `~/Dev/whisper.cpp`
 and the model directory under `~/.local/share/ersa-search`.
 
 Questions use the existing llama service socket, normally `~/.llama/service.sock`. Ersa requests the selected model ID. If needed it starts `llama serve` without changing router settings. The first
-model request loads the chosen model on CPU. If there is no local
-model, llama.cpp downloads the weights from Hugging Face. Set `ERSA_MODEL`
+model request loads the chosen model on CPU. Set `ERSA_MODEL`
 to the path of a local instruct GGUF to use it directly. The default local
 filename is `~/.local/share/ersa-search/qwen2.5-1.5b-instruct-q4_k_m.gguf`.
 Ersa releases its own model session after five minutes of inactivity. The shared router manages cached models. Transcripts and prompts
@@ -160,27 +158,26 @@ Run `./scripts/setup-piper.sh` to refresh the installed service without download
 ## Summarize a selection in place
 
 Install Ersa with `./scripts/install.sh`, then run `./scripts/install-editors.sh`
-to build the Kate plugin and install the local Code extension. The Kate
-build needs CMake, Qt 6 Widgets, KF6 TextEditor and KF6 CoreAddons development
-files. The Code installer uses the `code` command.
+to install the local Code extension. It uses the `code` command.
 
-- **Kate** — Launch `~/.local/bin/ersa-kate` and enable **Ersa Intelligence**
-  in Settings → Configure Kate → Plugins. This launcher adds the per-user
-  plugin directory to Kate's search path.
 - **Code / Code OSS** — Reload the editor window after installing the extension.
 - **Ersa Search** — The search field includes the action directly.
 
 Select a single editable passage, right-click, and choose **Summarize with
-Ersa**. The replacement is applied to that selection. Kate and Code group
+Ersa**. The replacement is applied to that selection. Code groups
 the change into one Undo step. If the document or selection changes during
 generation, Ersa discards the result. The maximum selection is 8 KiB of UTF-8.
 The assistant switch also disables this command. No clipboard or simulated
 keystrokes are used.
 
-Other editors can send UTF-8 text to `ersa-search --summarize-stdin` and
-read the replacement from stdout. Only apply it on exit status zero, after
-checking that the original selection still matches. The command uses the
-local model and never invokes desktop actions.
+Other programs call the service on the session bus and apply the reply
+themselves, after checking that the selection still matches:
+
+    busctl --user call org.ersa.Intelligence1 /org/ersa/Intelligence \
+        org.ersa.Intelligence1 Transform ss summarize "the text"
+
+The tasks are `summarize`, `proofread`, `shorten`, `explain` and `design` (a
+desktop widget). The service never performs desktop actions.
 
 
 ### Global selection and web access
@@ -190,11 +187,11 @@ With Ersa Search running, select a passage in a writable field and press
 requires Python 3 with PyGObject and the Atspi 2.0 typelib. The same command
 can be bound to a desktop shortcut as `~/.local/bin/ersa-search --summarize-selection`.
 The editor must expose an editable text selection. For reliable one-step Undo
-use the native Kate or Code actions. The global path uses separate insertion
+use the native Code action. The global path uses separate insertion
 and deletion operations. It skips password fields and checks the selection
 again before applying the result.
 
-**Web search** in Ersa Intelligence lets Qwen decide when to look up current
+**Web search**, on the Search page, lets Qwen decide when to look up current
 information. It is enabled by default. Ersa sends a short generated query
 to DuckDuckGo, then uses the returned snippets locally and displays source
 links. Switch it off to keep questions offline. Editor summaries always use
@@ -218,3 +215,27 @@ image build, set `DESTDIR` and run `dconf update` inside the image.
 
 The cards and clock use Adwaita Sans, GNOME's build of Inter. The script also
 sets the greeter's system font to Inter (`inter-font` on Arch).
+
+## A page in Deck
+
+`ersa-search` installs `foundation/pages.d/intelligence.json` under the data
+directory. Deck reads such manifests and draws the page each service describes
+through `org.ersa.Deck.Provider1` (`Describe`, `Set`, `Run`, `Changed`).
+
+## Desktop widgets
+
+Widgets sit on the wallpaper; drag one to move it, right-click to remove it.
+Besides the built-in ones, **Super+E** (or **New Ersa Widget…** on the desktop's
+menu) makes one from a description. Widgets can also be written by hand, one
+JSON file each in `~/.config/ersa-search/widgets/`:
+
+    {"title": "Year", "accent": false, "blocks": [
+      {"figure": "{year}%"}, {"caption": "of {yyyy} gone"}, {"progress": "year"}]}
+
+A block is `figure`, `text`, `caption`, `list` or `progress` (`"year"`, `"day"`
+or a number from 0 to 1). Text may use `{time}`, `{weekday}`, `{date}`,
+`{yyyy}`, `{year}`, `{day}`, `{battery}`, `{phone}`, `{time:Asia/Tokyo}`,
+`{days:2027-02-14}` and `{until:2027-02-14}`. Nothing in a widget is run.
+
+**Super+E** on selected text, in any application, offers to summarize,
+proofread, shorten or explain it.

@@ -2,10 +2,10 @@
 // only when asked for, on the local model, so the text stays on this machine.
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
-import GLib from 'gi://GLib';
 import Pango from 'gi://Pango';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import {cancel, transform} from './ersa.js';
 
 // The summarizer refuses more than 8 KiB.
 const LIMIT = 8000;
@@ -47,40 +47,16 @@ export class Summary {
             return;
         this.actor.show();
         this.text.text = 'Summarizing…';
-        const local = GLib.build_filenamev([GLib.get_home_dir(), '.local', 'bin', 'ersa-search']);
-        const program = GLib.find_program_in_path('ersa-search') ?? local;
         const cancellable = this.cancellable = new Gio.Cancellable();
-        let process;
-        try {
-            process = Gio.Subprocess.new([program, '--summarize-stdin'], Gio.SubprocessFlags.STDIN_PIPE |
-                Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE);
-        } catch {
+        transform('summarize', input, cancellable, (output, problem) => {
             this.cancellable = null;
-            this.text.text = 'Ersa is not installed.';
-            return;
-        }
-        this.process = process;
-        process.communicate_utf8_async(input, cancellable, (_, result) => {
-            try {
-                const [, output, error] = process.communicate_utf8_finish(result);
-                if (cancellable.is_cancelled())
-                    return;
-                this.text.text = process.get_successful() ? output.trim()
-                    : error.trim().split('\n').pop() || 'Ersa could not summarize these.';
-            } catch (e) {
-                if (cancellable.is_cancelled())
-                    return;
-                this.text.text = 'Ersa could not summarize these.';
-                logError(e);
-            }
-            this.cancellable = this.process = null;
+            this.text.text = output ?? problem;
         });
     }
 
     reset() {
-        this.cancellable?.cancel();
-        this.process?.force_exit();
-        this.cancellable = this.process = null;
+        cancel(this.cancellable);
+        this.cancellable = null;
         this.actor.hide();
     }
 }

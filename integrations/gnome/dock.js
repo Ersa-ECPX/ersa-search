@@ -35,6 +35,8 @@ export class Dock {
         global.display.connectObject('restacked', refresh, this.actor);
         global.workspace_manager.connectObject('active-workspace-changed', refresh, this.actor);
         this.buttons = new Map();
+        // Running apps that are not pinned, in the order they were first seen.
+        this.arrived = [];
         this.actor.connect('notify::allocation', () => this.aimLater());
     }
 
@@ -54,7 +56,11 @@ export class Dock {
         if (this.settings.get_boolean('show-running')) {
             const isolated = this.settings.get_boolean('isolate-workspaces') ||
                 this.settings.get_boolean('isolate-monitors');
-            for (const app of this.system.get_running()) {
+            // GNOME lists them most recently used first, which would move the icons about.
+            const running = this.system.get_running();
+            this.arrived = this.arrived.filter(app => running.includes(app));
+            this.arrived.push(...running.filter(app => !this.arrived.includes(app)).reverse());
+            for (const app of this.arrived) {
                 if (!onlyPopup(app) && (!isolated || this.windows(app).length))
                     apps.add(app);
             }
@@ -198,6 +204,16 @@ export class Dock {
         this.hideTooltip();
         const menu = new AppMenu(button, St.Side.BOTTOM);
         menu.setApp(app);
+        // A window with no desktop entry has nothing to pin.
+        if (!app.is_window_backed()) {
+            const pinned = this.favorites.isFavorite(app.get_id());
+            menu.addAction(pinned ? 'Unpin from Dock' : 'Pin to Dock', () => {
+                if (pinned)
+                    this.favorites.removeFavorite(app.get_id());
+                else
+                    this.favorites.addFavorite(app.get_id());
+            });
+        }
         menu.addAction('Dock Settings', this.openPreferences);
         Main.uiGroup.add_child(menu.actor);
         const manager = new PopupMenu.PopupMenuManager(button);

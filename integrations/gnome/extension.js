@@ -7,6 +7,8 @@ import {Extension, InjectionManager} from 'resource:///org/gnome/shell/extension
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as Mpris from 'resource:///org/gnome/shell/ui/mpris.js';
 import {MediaWidget, transport} from './media.js';
+import {DesktopWidgets} from './widgets.js';
+import {Intelligence} from './intelligence.js';
 import {Dock} from './dock.js';
 import {Visibility} from './visibility.js';
 import {icon} from './icons.js';
@@ -20,6 +22,8 @@ import {Wave} from './wave.js';
 
 const center = Clutter.ActorAlign.CENTER;
 const GAP = 8;
+// The clear border the search window keeps for its shadows.
+const SHADOW = 24;
 
 export default class ErsaDock extends Extension {
     button(parent, name, label, action) {
@@ -135,10 +139,13 @@ export default class ErsaDock extends Extension {
             () => [this.widget.card, this.center.card, menu.box, this.ersa.menu.box, ...popups().map(popup => popup._hbox),
                 // The lists the tiles open take the panel's colour too.
                 ...menu._grid.get_children().map(item => item.menu?.box).filter(box => box),
-                ...Main.messageTray._bannerBin.get_children()],
+                ...(this.intelligence ? [this.intelligence.card] : []), ...Main.messageTray._bannerBin.get_children()],
             () => this.widget.actor.visible || this.center.actor.visible || menu.isOpen || this.ersa.menu.isOpen ||
-                popups().some(popup => popup.visible) ||
+                popups().some(popup => popup.visible) || this.intelligence?.card.visible ||
                 [...this.windows].some(window => this.isLauncher(window)) || Main.messageTray._bannerBin.get_n_children() > 0);
+        this.desktop = new DesktopWidgets(this.settings, this.phone);
+        this.intelligence = new Intelligence(this.settings, spec => this.desktop.create(spec));
+        this.tint.apply();
         // A banner is new each time, so it is coloured as it arrives.
         Main.messageTray._bannerBin.connectObject('child-added', () => this.tint.apply(), this.bar);
         this.layout();
@@ -275,12 +282,25 @@ export default class ErsaDock extends Extension {
             .sort((a, b) => this.started.get(b) - this.started.get(a));
         this.player = latest ?? (players.includes(this.player) ? this.player : players[0]);
         this.media.visible = !!this.player;
+        this.remember(this.player?._busName ?? '');
         this.widget.update(this.player);
         this.wave.update(this.player);
         if (!this.player)
             return;
         this.track.text = [this.player.trackTitle, this.player.trackArtists.join(', ')].filter(Boolean).join(' - ');
         this.play.child.gicon = icon(this.player.status === 'Playing' ? 'pause' : 'play');
+    }
+
+    // The lock screen shows the same player as the bar.
+    remember(name) {
+        if (name === this.remembered)
+            return;
+        this.remembered = name;
+        try {
+            GLib.file_set_contents(GLib.build_filenamev([GLib.get_user_runtime_dir(), 'ersa-player']), name);
+        } catch (error) {
+            console.debug(`Ersa media: ${error.message}`);
+        }
     }
 
     watch(window) {
@@ -308,10 +328,10 @@ export default class ErsaDock extends Extension {
             const spotlight = window.title === 'Ersa Spotlight';
             const x = spotlight ? monitor.x + Math.round((monitor.width - frame.width) / 2)
                 : Math.max(monitor.x, Math.min(monitor.x + monitor.width - frame.width,
-                    Math.round(anchor + this.search.width - frame.width)));
+                    Math.round(anchor + this.search.width - frame.width + SHADOW)));
             // The pill's centre sits 38.6% down the screen, as in macOS.
-            const y = spotlight ? monitor.y + Math.round(monitor.height * 0.386) - 24
-                : this.panelBox.y - frame.height - GAP;
+            const y = spotlight ? monitor.y + Math.round(monitor.height * 0.386) - 24 - SHADOW
+                : this.panelBox.y - frame.height - GAP + SHADOW;
             if (frame.x !== x || frame.y !== y)
                 window.move_frame(false, x, y);
         }
@@ -333,6 +353,10 @@ export default class ErsaDock extends Extension {
         this.control.destroy();
         this.workspaces.destroy();
         this.tint.destroy();
+        this.intelligence.destroy();
+        this.desktop.destroy();
+        this.intelligence = null;
+        this.desktop = null;
         this.widget.destroy();
         this.center.destroy();
         global.stage.disconnectObject(this.bar);

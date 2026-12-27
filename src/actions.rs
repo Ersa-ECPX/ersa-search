@@ -123,31 +123,104 @@ pub struct Panel {
 }
 
 pub fn panels() -> Vec<SystemAction> {
-    let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default().to_lowercase();
+    let desktop = std::env::var("XDG_CURRENT_DESKTOP")
+        .unwrap_or_default()
+        .to_lowercase();
     let kde = desktop.contains("kde") || desktop.contains("plasma");
     let cellular = std::process::Command::new("nmcli")
         .args(["-t", "-f", "TYPE", "device"])
-        .output().is_ok_and(|output| String::from_utf8_lossy(&output.stdout)
-            .lines().any(|kind| matches!(kind, "gsm" | "cdma" | "wwan")));
+        .output()
+        .is_ok_and(|output| {
+            String::from_utf8_lossy(&output.stdout)
+                .lines()
+                .any(|kind| matches!(kind, "gsm" | "cdma" | "wwan"))
+        });
     let mut panels = Vec::new();
     let mut add = |title, keywords, icon, kde_id, gnome| {
-        panels.push(SystemAction::Panel(Panel { title, keywords, icon, kde: kde_id, gnome }));
+        panels.push(SystemAction::Panel(Panel {
+            title,
+            keywords,
+            icon,
+            kde: kde_id,
+            gnome,
+        }));
     };
-    add("Settings", &["settings","preferences","control center","system settings"], "preferences-system-symbolic", "", "");
-    add("Bluetooth", &["bluetooth","bt","pair","headphones"], "bluetooth-symbolic", "kcm_bluetooth", "bluetooth");
-    add("Wi-Fi", &["wifi","wi-fi","wireless","wlan","network","ethernet","vpn"], "network-wireless-symbolic", "kcm_networkmanagement", "wifi");
-    if cellular && (!kde || std::path::Path::new("/usr/share/applications/kcm_cellular_network.desktop").exists()) {
-        add("Cellular", &["cellular","mobile data","sim","wwan","lte","5g"], "network-cellular-symbolic", "kcm_cellular_network", "wwan");
+    add(
+        "Settings",
+        &[
+            "settings",
+            "preferences",
+            "control center",
+            "system settings",
+        ],
+        "preferences-system-symbolic",
+        "",
+        "",
+    );
+    add(
+        "Bluetooth",
+        &["bluetooth", "bt", "pair", "headphones"],
+        "bluetooth-symbolic",
+        "kcm_bluetooth",
+        "bluetooth",
+    );
+    add(
+        "Wi-Fi",
+        &[
+            "wifi", "wi-fi", "wireless", "wlan", "network", "ethernet", "vpn",
+        ],
+        "network-wireless-symbolic",
+        "kcm_networkmanagement",
+        "wifi",
+    );
+    if cellular
+        && (!kde
+            || std::path::Path::new("/usr/share/applications/kcm_cellular_network.desktop")
+                .exists())
+    {
+        add(
+            "Cellular",
+            &["cellular", "mobile data", "sim", "wwan", "lte", "5g"],
+            "network-cellular-symbolic",
+            "kcm_cellular_network",
+            "wwan",
+        );
     }
-    add("Power", &["battery","power","sleep"], "battery-symbolic", "kcm_powerdevilprofilesconfig", "power");
-    add("Keyboard", &["keyboard","shortcuts","typing"], "input-keyboard-symbolic", "kcm_keyboard", "keyboard");
-    add("Mouse", &["mouse","pointer","scroll"], "input-mouse-symbolic", "kcm_mouse", "mouse");
-    add("Night Light", &["night light","night mode","blue light"], "weather-clear-night-symbolic", "kcm_nightlight", "display");
+    add(
+        "Power",
+        &["battery", "power", "sleep"],
+        "battery-symbolic",
+        "kcm_powerdevilprofilesconfig",
+        "power",
+    );
+    add(
+        "Keyboard",
+        &["keyboard", "shortcuts", "typing"],
+        "input-keyboard-symbolic",
+        "kcm_keyboard",
+        "keyboard",
+    );
+    add(
+        "Mouse",
+        &["mouse", "pointer", "scroll"],
+        "input-mouse-symbolic",
+        "kcm_mouse",
+        "mouse",
+    );
+    add(
+        "Night Light",
+        &["night light", "night mode", "blue light"],
+        "weather-clear-night-symbolic",
+        "kcm_nightlight",
+        "display",
+    );
     panels
 }
 
 fn open_panel(panel: Panel) -> Result<String, String> {
-    let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default().to_lowercase();
+    let desktop = std::env::var("XDG_CURRENT_DESKTOP")
+        .unwrap_or_default()
+        .to_lowercase();
     let (program, id) = if desktop.contains("gnome") {
         ("gnome-control-center", panel.gnome)
     } else {
@@ -157,5 +230,8 @@ fn open_panel(panel: Panel) -> Result<String, String> {
     if !id.is_empty() {
         command.arg(id);
     }
-    command.spawn().map(|_| String::new()).map_err(|error| error.to_string())
+    command
+        .spawn()
+        .map(|_| String::new())
+        .map_err(|error| error.to_string())
 }

@@ -37,27 +37,33 @@ install -m 644 scripts/piper-service.py "$data/scripts"
 install -m 644 data/systemd/ersa-piper.* "$data/data/systemd"
 install -m 755 "$build_dir/release/ersa-search" "$bin/ersa-search.new"
 mv -f "$bin/ersa-search.new" "$bin/ersa-search"
-python3 - "$bin/ersa-search" "$apps/net.ersa.search.desktop" <<'PY'
+share="${XDG_DATA_HOME:-$HOME/.local/share}"
+install -d "$share/dbus-1/services" "$share/foundation/pages.d"
+# Deck is where Intelligence is set up; without it, it has a window of its own.
+if command -v ersa-deck >/dev/null; then own_window=0; rm -f "$apps/net.ersa.Intelligence.desktop"; else own_window=1; fi
+python3 - "$bin/ersa-search" "$apps" "$share/dbus-1/services" "$own_window" <<'PY'
 from pathlib import Path
 import sys
-executable, destination = sys.argv[1:]
+executable, apps, services, own_window = sys.argv[1:]
 escaped = executable.replace("\\", "\\\\").replace('"', '\\"').replace("%", "%%")
-for name in ("net.ersa.search.desktop", "net.ersa.Intelligence.desktop"):
+names = ["net.ersa.search.desktop"] + (["net.ersa.Intelligence.desktop"] if own_window == "1" else [])
+for name in names:
     entry = (Path("data") / name).read_text()
-    Path(destination).with_name(name).write_text(entry.replace("Exec=ersa-search", f'Exec="{escaped}"'))
+    Path(apps, name).write_text(entry.replace("Exec=ersa-search", f'Exec="{escaped}"'))
+name = "org.ersa.Intelligence1.service"
+entry = (Path("data") / name).read_text()
+Path(services, name).write_text(entry.replace("Exec=ersa-search", f'Exec="{escaped}"'))
 PY
+install -m 644 data/intelligence.page.json "$share/foundation/pages.d/intelligence.json"
+# A running service is an older build; the bus starts the new one when next asked.
+pkill -u "$(id -u)" -f "^$bin/ersa-search --service\$" || true
+busctl --user call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus ReloadConfig >/dev/null 2>&1 || true
 autostart="${XDG_CONFIG_HOME:-$HOME/.config}/autostart/net.ersa.search.desktop"
 if [ ! -e "$autostart" ]; then
     sed 's/^Exec=.*/& --background/' "$apps/net.ersa.search.desktop" > "$autostart"
 fi
 printf '%s\n' "Ersa Search and Intelligence installed in $bin/ersa-search"
-if [ ! -e "${XDG_CONFIG_HOME:-$HOME/.config}/ersa-search/intelligence.disabled" ]; then
-    "$data/scripts/setup-intelligence.sh" qwen || printf '%s\n' "Qwen download failed. Retry in Ersa Intelligence."
-    "$data/scripts/setup-intelligence.sh" whisper || printf '%s\n' "Whisper download failed. Retry in Ersa Intelligence."
-    if [ "${1:-}" != "--without-piper" ]; then
-        "$data/scripts/setup-intelligence.sh" piper || printf '%s\n' "Piper setup failed. Retry in Ersa Intelligence."
-    fi
-fi
+# Models are not part of the install: they are downloaded when Intelligence is set up.
 if [ -n "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ]; then
     "$bin/ersa-search" --background </dev/null >/dev/null 2>&1 &
 fi
