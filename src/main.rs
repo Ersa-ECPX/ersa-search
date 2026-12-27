@@ -295,7 +295,7 @@ fn build_ui(app: &adw::Application, background: bool) {
         ("view-app-grid-symbolic", "Applications"),
         ("folder-symbolic", "Files"),
         ("system-run-symbolic", "Actions"),
-        ("ersa-sparkle", "Ask Ersa"),
+        ("ersa-ask", "Ask Ersa"),
     ]
     .into_iter()
     .map(|(icon_name, label)| {
@@ -602,6 +602,10 @@ fn build_ui(app: &adw::Application, background: bool) {
                 button.set_visible(on);
                 button.remove_css_class("selected");
             }
+            // Spotlight floats clear of the bar, so its shadow needs the full room below.
+            if compact {
+                root.set_margin_bottom(if on { SHADOW } else { BELOW });
+            }
             if on {
                 window.add_css_class("spotlight");
                 window.set_title(Some("Ersa Spotlight"));
@@ -869,7 +873,7 @@ fn show_apps(state: &Rc<UiState>, query: &str, files: Vec<FileMatch>) {
             title: "Ask Ersa".to_owned(),
             detail: "Ask Ersa Intelligence about this query".to_owned(),
             icon: None,
-            icon_name: "ersa-sparkle".to_owned(),
+            icon_name: "ersa-ask".to_owned(),
             kind: ResultKind::Ask,
         });
     }
@@ -1294,7 +1298,7 @@ fn install_css() {
 
 fn system_icon(name: &str) -> Option<&'static [u8]> {
     match name {
-        "ersa-sparkle" => Some(include_bytes!("../data/icons/sparkle.svg")),
+        "ersa-ask" => Some(include_bytes!("../data/icons/ask.svg")),
         "audio-input-microphone-symbolic" => Some(include_bytes!("../data/icons/microphone.svg")),
         "network-wireless-symbolic" => Some(include_bytes!("../data/icons/network-wireless.svg")),
         "preferences-system-symbolic" => {

@@ -12,6 +12,8 @@ import {cancel, caption, converse} from './ersa.js';
 
 const WIDTH = 360;
 const EDGE = 8;
+// The widest a message gets, padding included.
+const BUBBLE = 288;
 const vertical = Clutter.Orientation.VERTICAL;
 
 function wrapped(styleClass, text) {
@@ -48,12 +50,6 @@ function voice(option, input, done) {
     return () => pipe.close(null);
 }
 
-const SUGGESTIONS = [
-    ['Explain something simply', 'Explain simply: '],
-    ['Draft a short message', 'Draft a short message to '],
-    ['Help with a Linux command', 'Which command do I use to '],
-];
-
 export class Chat {
     // design(wish, cancellable, done) makes a desktop widget.
     constructor(path, design) {
@@ -70,8 +66,6 @@ export class Chat {
         this.card = new St.BoxLayout({style_class: 'ersa-intel ersa-chat', orientation: vertical,
             reactive: true, visible: false, width: WIDTH});
         const top = new St.BoxLayout({style_class: 'ersa-chat-header'});
-        top.add_child(new St.Bin({style_class: 'ersa-chat-avatar', child: new St.Icon({gicon: mark, icon_size: 20}),
-            y_align: Clutter.ActorAlign.CENTER}));
         const titles = new St.BoxLayout({orientation: vertical, x_expand: true, y_align: Clutter.ActorAlign.CENTER});
         titles.add_child(new St.Label({style_class: 'ersa-chat-title', text: 'Ersa'}));
         this.heading = new St.Label({style_class: 'ersa-chat-subtitle'});
@@ -84,25 +78,11 @@ export class Chat {
         top.add_child(this.fresh);
         this.card.add_child(top);
 
-        this.welcome = new St.BoxLayout({style_class: 'ersa-chat-welcome', orientation: vertical,
-            y_expand: true, y_align: Clutter.ActorAlign.END});
-        this.welcome.add_child(new St.Label({style_class: 'ersa-chat-greeting', text: 'How can I help?'}));
-        for (const [name, start] of SUGGESTIONS) {
-            const chip = new St.Button({style_class: 'ersa-chat-chip', label: name, can_focus: true,
-                x_align: Clutter.ActorAlign.START});
-            chip.connect('clicked', () => {
-                this.entry.text = start;
-                this.entry.grab_key_focus();
-                this.entry.clutter_text.set_cursor_position(-1);
-            });
-            this.welcome.add_child(chip);
-        }
         this.log = new St.BoxLayout({orientation: vertical, style_class: 'ersa-chat-log'});
-        this.scroll = new St.ScrollView({child: this.log, y_expand: true, visible: false});
-        const body = new St.BoxLayout({style_class: 'ersa-chat-body', orientation: vertical});
-        body.add_child(this.welcome);
-        body.add_child(this.scroll);
-        this.card.add_child(body);
+        // The card is only as tall as what has been said.
+        this.scroll = new St.ScrollView({style_class: 'ersa-chat-scroll', child: this.log, visible: false});
+        this.card.add_child(this.scroll);
+        this.fresh.hide();
 
         const bar = new St.BoxLayout({style_class: 'ersa-chat-bar'});
         this.entry = new St.Entry({style_class: 'ersa-chat-entry', can_focus: true, x_expand: true,
@@ -110,6 +90,7 @@ export class Chat {
         this.entry.clutter_text.connect('activate', () => this.send());
         bar.add_child(this.entry);
         this.microphone = new St.Icon({gicon: Gio.icon_new_for_string(`${path}/icons/ersa-microphone.svg`), icon_size: 20});
+        this.microphone.set_pivot_point(0.5, 0.5);
         this.mic = new St.Button({style_class: 'ersa-chat-mic', child: this.microphone, can_focus: true,
             accessible_name: 'Talk to Ersa', y_align: Clutter.ActorAlign.CENTER});
         this.mic.connect('clicked', () => this.talk());
@@ -122,13 +103,19 @@ export class Chat {
     }
 
     toggle() {
-        if (this.card.visible) {
+        if (this.grab) {
             this.close();
             return;
         }
+        this.card.remove_all_transitions();
         caption(this.heading);
         this.card.show();
         this.place();
+        // It grows out of its button.
+        this.card.set_pivot_point(0.05, 1);
+        this.card.set({opacity: 0, scale_x: 0.9, scale_y: 0.9, translation_y: 16});
+        this.card.ease({opacity: 255, scale_x: 1, scale_y: 1, translation_y: 0, duration: 220,
+            mode: Clutter.AnimationMode.EASE_OUT_CUBIC});
         this.grab = Main.pushModal(this.card, {actionMode: Shell.ActionMode.POPUP});
         this.entry.grab_key_focus();
     }
@@ -161,8 +148,19 @@ export class Chat {
         bubble.connect('clicked', () =>
             St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, label.text));
         this.log.add_child(bubble);
-        this.welcome.hide();
+        // St measures the height of a capped label at the log's full width and
+        // so cuts off its last lines; a long bubble is given its size outright.
+        const fit = () => {
+            label.set_size(-1, -1);
+            if (label.get_preferred_width(-1)[1] >= BUBBLE)
+                label.set_size(BUBBLE, label.get_preferred_height(BUBBLE)[1]);
+        };
+        label.connect('notify::text', fit);
+        fit();
+        bubble.set({opacity: 0, translation_y: 8});
+        bubble.ease({opacity: 255, translation_y: 0, duration: 180, mode: Clutter.AnimationMode.EASE_OUT_CUBIC});
         this.scroll.show();
+        this.fresh.show();
         this.follow();
         return label;
     }
@@ -243,7 +241,7 @@ export class Chat {
                 this.history.push(['assistant', reply]);
                 answer.text = sources.length
                     ? `${reply}\n\n${sources.map(([title]) => title).join(' · ')}` : reply;
-                if (spoken && this.card.visible) {
+                if (spoken && this.grab) {
                     const turn = this.turn;
                     this.mic.add_style_class_name('speaking');
                     this.stops.speaking = voice('--say', reply, () => {
@@ -272,17 +270,18 @@ export class Chat {
         this.history = [];
         this.log.destroy_all_children();
         this.scroll.hide();
-        this.welcome.show();
+        this.fresh.hide();
         this.entry.grab_key_focus();
     }
 
     close() {
-        if (!this.card.visible)
+        if (!this.grab)
             return;
         this.silence();
         Main.popModal(this.grab);
         this.grab = null;
-        this.card.hide();
+        this.card.ease({opacity: 0, scale_x: 0.94, scale_y: 0.94, translation_y: 12, duration: 140,
+            mode: Clutter.AnimationMode.EASE_IN_QUAD, onComplete: () => this.card.hide()});
     }
 
     destroy() {

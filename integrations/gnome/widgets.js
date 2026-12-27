@@ -20,7 +20,7 @@ import {WeatherSection} from './weather.js';
 
 const SIZE = 168;
 const GAP = 16;
-const GRID = 16;
+const STEP = SIZE + GAP;
 
 const vertical = Clutter.Orientation.VERTICAL;
 const center = Clutter.ActorAlign.CENTER;
@@ -43,6 +43,9 @@ export class DesktopWidgets {
         this.settings = settings;
         this.phone = phone;
         this.layer = new St.Widget({style_class: 'ersa-desktop'});
+        // Shows the cell a dragged widget will take.
+        this.slot = new St.Widget({style_class: 'ersa-widget-slot', width: SIZE, height: SIZE, visible: false});
+        this.layer.add_child(this.slot);
         this.widgets = new Map();
         this.source = new Calendar.DBusEventSource();
         this.source.connectObject('changed', () => this.showEvents(), this.layer);
@@ -111,6 +114,7 @@ export class DesktopWidgets {
         const release = () => {
             grab?.dismiss();
             grab = from = null;
+            this.slot?.hide();
         };
         card.connect('captured-event', (_, event) => {
             const type = event.type();
@@ -127,8 +131,10 @@ export class DesktopWidgets {
             } else if (type === Clutter.EventType.MOTION && from) {
                 const [x, y] = event.get_coords();
                 moved ||= Math.abs(x - from.x) + Math.abs(y - from.y) > 8;
-                if (moved)
+                if (moved) {
                     card.set_position(from.left + x - from.x, from.top + y - from.y);
+                    this.preview(card);
+                }
             } else if (type === Clutter.EventType.BUTTON_RELEASE && from) {
                 release();
                 if (moved)
@@ -298,34 +304,94 @@ export class DesktopWidgets {
         return Main.layoutManager.getWorkAreaForMonitor(Main.layoutManager.primaryIndex);
     }
 
-    keep(kind, card) {
+    // The desktop is a grid of widget-sized cells, counted from the top right.
+    cells() {
         const area = this.area();
-        const snap = (value, limit) => Math.max(0, Math.min(Math.floor(limit / GRID), Math.round(value / GRID))) * GRID;
+        return {area, columns: Math.max(1, Math.floor((area.width - GAP) / STEP)),
+            rows: Math.max(1, Math.floor((area.height - GAP) / STEP))};
+    }
+
+    // The cell nearest a point given from the work area's corner.
+    cellAt(x, y, {area, columns, rows}) {
+        const clamp = (value, count) => Math.max(0, Math.min(count - 1, Math.round(value)));
+        return [clamp((area.width - STEP - x) / STEP, columns), clamp((y - GAP) / STEP, rows)];
+    }
+
+    // The wanted cell, or the closest one nobody holds.
+    free([column, row], taken, {columns, rows}) {
+        let best = [column, row];
+        let distance = Infinity;
+        for (let c = 0; c < columns; c++) {
+            for (let r = 0; r < rows; r++) {
+                const from = (c - column) ** 2 + (r - row) ** 2;
+                if (from < distance && !taken.has(`${c},${r}`))
+                    [best, distance] = [[c, r], from];
+            }
+        }
+        return best;
+    }
+
+    point([column, row], {area}) {
+        return [area.width - (column + 1) * STEP, GAP + row * STEP];
+    }
+
+    // Where a dragged widget would land: nearest its corner, never on another.
+    target(card, grid) {
+        const taken = new Set();
+        for (const other of this.widgets.values()) {
+            if (other !== card && other.visible)
+                taken.add(this.cellAt(other.x - grid.area.x, other.y - grid.area.y, grid).join());
+        }
+        const wanted = this.cellAt(card.x - grid.area.x, card.y - grid.area.y, grid);
+        return this.point(this.free(wanted, taken, grid), grid);
+    }
+
+    preview(card) {
+        const grid = this.cells();
+        const [x, y] = this.target(card, grid);
+        this.slot.set_position(grid.area.x + x, grid.area.y + y);
+        this.slot.show();
+        this.layer.set_child_above_sibling(card, null);
+    }
+
+    keep(kind, card) {
+        const grid = this.cells();
         const places = this.settings.get_value('widget-positions').deepUnpack();
-        places[kind] = [snap(card.x - area.x, area.width - SIZE), snap(card.y - area.y, area.height - SIZE)];
+        // Every widget is pinned where it is, so that moving one does not shuffle the rest.
+        for (const [other, actor] of this.widgets) {
+            if (actor !== card && actor.visible)
+                places[other] = [actor.x - grid.area.x, actor.y - grid.area.y];
+        }
+        places[kind] = this.target(card, grid);
         this.settings.set_value('widget-positions', new GLib.Variant('a{s(ii)}', places));
         this.arrange();
     }
 
-    // Widgets that were never moved fill columns from the top right.
+    // Moved widgets keep their cells; the rest fill columns from the top right.
     arrange() {
         if (!Main.layoutManager.primaryMonitor)
             return;
-        const area = this.area();
+        const grid = this.cells();
         const places = this.settings.get_value('widget-positions').deepUnpack();
-        const rows = Math.max(1, Math.floor((area.height - GAP) / (SIZE + GAP)));
-        let slot = 0;
+        const shown = [];
         for (const [kind, card] of this.widgets) {
             card.visible = this.made.has(kind) || this.settings.get_boolean(`desktop-${kind}`) && card.child.visible;
-            if (!card.visible)
-                continue;
-            let [x, y] = places[kind] ?? [];
-            // A moved widget keeps its slot free, so that the others stay put.
-            x ??= area.width - (Math.floor(slot / rows) + 1) * (SIZE + GAP);
-            y ??= GAP + (slot % rows) * (SIZE + GAP);
-            slot++;
-            card.set_position(area.x + Math.max(0, Math.min(x, area.width - SIZE)),
-                area.y + Math.max(0, Math.min(y, area.height - SIZE)));
+            if (card.visible)
+                shown.push([places[kind], card]);
+        }
+        shown.sort(([a], [b]) => !a - !b);
+        const taken = new Set();
+        for (const [place, card] of shown) {
+            let cell = place && this.cellAt(...place, grid);
+            for (let i = 0; !cell && i < grid.columns * grid.rows; i++) {
+                const next = [Math.floor(i / grid.rows), i % grid.rows];
+                if (!taken.has(next.join()))
+                    cell = next;
+            }
+            cell = this.free(cell ?? [0, 0], taken, grid);
+            taken.add(cell.join());
+            const [x, y] = this.point(cell, grid);
+            card.set_position(grid.area.x + x, grid.area.y + y);
         }
     }
 
