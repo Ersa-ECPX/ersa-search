@@ -11,7 +11,7 @@ import Shell from 'gi://Shell';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {countdown} from './dates.js';
-import {cancel, caption, transform} from './ersa.js';
+import {cancel, caption, enabled, transform, watchEnabled} from './ersa.js';
 
 const WIDTH = 360;
 const EDGE = 8;
@@ -85,9 +85,12 @@ export class Intelligence {
         Main.layoutManager.addTopChrome(this.card);
 
         this.alive = true;
+        this.watch = watchEnabled(on => on || this.close());
     }
 
     open() {
+        if (!enabled())
+            return;
         if (this.card.visible) {
             this.close();
             return;
@@ -279,6 +282,7 @@ export class Intelligence {
     }
 
     destroy() {
+        this.watch.cancel();
         this.bus.unexport();
         this.close();
         if (this.pasting)

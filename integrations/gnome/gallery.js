@@ -7,6 +7,7 @@ import Pango from 'gi://Pango';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import {watchEnabled} from './ersa.js';
 import {fromKind, parse} from './widgetlang.js';
 import {fillMonth} from './widgets.js';
 
@@ -401,10 +402,17 @@ export class WidgetGallery {
         page.add_child(status);
         page.add_child(preview);
         ways.select(0);
+        // Describing a widget needs Ersa Intelligence.
+        this.watch = watchEnabled(on => {
+            ways.row.get_child_at_index(1).visible = on;
+            if (!on && chosen === 1)
+                ways.select(0);
+        });
         return page;
     }
 
     destroy() {
+        this.watch.cancel();
         this.close();
         const items = this.items;
         this.items = null;

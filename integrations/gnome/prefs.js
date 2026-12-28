@@ -1,5 +1,6 @@
 import Adw from 'gi://Adw';
 import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk';
 import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 
@@ -43,7 +44,10 @@ export default class ErsaDockPreferences extends ExtensionPreferences {
 
         section('Calendar panel');
         toggle('show-weather', 'Show the weather');
-        toggle('show-summary', 'Offer to summarize notifications with Ersa');
+        // Not offered while Ersa Intelligence is off.
+        const off = GLib.build_filenamev([GLib.get_user_config_dir(), 'ersa-search', 'intelligence.disabled']);
+        if (!GLib.file_test(off, GLib.FileTest.EXISTS))
+            toggle('show-summary', 'Offer to summarize notifications with Ersa');
         toggle('show-year-progress', 'Show how much of the year has passed');
         toggle('show-day-progress', 'Show how much of the day has passed');
 

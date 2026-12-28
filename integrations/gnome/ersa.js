@@ -65,3 +65,17 @@ export function cancel(cancellable) {
     cancellable.cancel();
     call('Cancel', null, null, null);
 }
+
+// Ersa Search keeps this file while Ersa Intelligence is turned off.
+const off = () => Gio.File.new_for_path(GLib.build_filenamev(
+    [GLib.get_user_config_dir(), 'ersa-search', 'intelligence.disabled']));
+
+export const enabled = () => !off().query_exists(null);
+
+// Calls changed now and whenever it is turned on or off, until cancelled.
+export function watchEnabled(changed) {
+    const monitor = off().monitor_file(Gio.FileMonitorFlags.NONE, null);
+    monitor.connect('changed', () => changed(enabled()));
+    changed(enabled());
+    return monitor;
+}

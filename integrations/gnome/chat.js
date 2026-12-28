@@ -8,7 +8,7 @@ import Pango from 'gi://Pango';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
-import {cancel, caption, converse} from './ersa.js';
+import {cancel, caption, converse, watchEnabled} from './ersa.js';
 
 const WIDTH = 360;
 const EDGE = 8;
@@ -100,6 +100,13 @@ export class Chat {
         // The card keeps its foot on the bar as the conversation grows.
         this.card.connect('notify::height', () => this.place());
         Main.layoutManager.addTopChrome(this.card);
+
+        // Gone while Ersa Intelligence is off.
+        this.watch = watchEnabled(on => {
+            this.button.visible = on;
+            if (!on)
+                this.close();
+        });
     }
 
     toggle() {
@@ -285,6 +292,7 @@ export class Chat {
     }
 
     destroy() {
+        this.watch.cancel();
         this.close();
         cancel(this.cancellable);
         if (this.following)

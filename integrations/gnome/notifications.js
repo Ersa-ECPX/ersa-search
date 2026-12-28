@@ -10,6 +10,7 @@ import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as Calendar from 'resource:///org/gnome/shell/ui/calendar.js';
 import {styleCards} from './cards.js';
+import {enabled, watchEnabled} from './ersa.js';
 import {Summary} from './summary.js';
 import {icon} from './icons.js';
 import {WeatherSection} from './weather.js';
@@ -196,7 +197,13 @@ export class NotificationCenter {
         const summarize = new St.Button({style_class: 'message-list-clear-button button', label: 'Summarize',
             can_focus: true});
         summarize.connect('clicked', () => this.summary.run());
-        flags.bind('show-summary', summarize, 'visible', Gio.SettingsBindFlags.GET);
+        const offer = () => {
+            summarize.visible = enabled() && flags.get_boolean('show-summary');
+            if (!enabled())
+                this.summary.reset();
+        };
+        flags.connectObject('changed::show-summary', offer, this.actor);
+        this.watch = watchEnabled(offer);
         heading.add_child(summarize);
         heading.add_child(clear);
         // A digest of cleared notifications would be stale.
@@ -363,6 +370,7 @@ export class NotificationCenter {
     }
 
     destroy() {
+        this.watch.cancel();
         this.close();
         this.unstyle.forEach(stop => stop());
         this.weather.destroy();

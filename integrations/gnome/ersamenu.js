@@ -6,6 +6,7 @@ import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import * as SystemActions from 'resource:///org/gnome/shell/misc/systemActions.js';
+import {enabled} from './ersa.js';
 
 // Entries for apps that are not installed are left out.
 const APPS = [
@@ -48,7 +49,7 @@ export class ErsaMenu {
             this.menu.removeAll();
             for (const [title, symbol, id] of APPS) {
                 const app = apps.lookup_app(id);
-                if (app)
+                if (app && (enabled() || id !== 'dev.ersa.Intelligence.desktop'))
                     this.menu.addAction(title, () => app.activate(), symbol);
             }
             this.menu.addAction('Bar Settings', preferences, 'preferences-other-symbolic');
