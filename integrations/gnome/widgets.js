@@ -38,6 +38,26 @@ function open(id) {
     Shell.AppSystem.get_default().lookup_app(id)?.activate();
 }
 
+// The month's name and its days, today picked out. The gallery shows the same.
+export function fillMonth(title, grid, now) {
+    title.text = now.format('%B').toUpperCase();
+    grid.destroy_all_children();
+    const layout = grid.layout_manager;
+    const first = GLib.DateTime.new_local(now.get_year(), now.get_month(), 1, 0, 0, 0);
+    const offset = first.get_day_of_week() % 7;
+    const days = first.add_months(1).add_days(-1).get_day_of_month();
+    // A month over six weeks sets its rows a little closer to fit the card.
+    const size = offset + days > 35 ? 'tight' : '';
+    const cell = (text, style, column, row) => layout.attach(new St.Label({text,
+        style_class: `ersa-widget-cell ${size} ${style}`}), column, row, 1, 1);
+    // Weeks start on Sunday, as in the calendar panel.
+    ['S', 'M', 'T', 'W', 'T', 'F', 'S'].forEach((name, column) => cell(name, 'dim', column, 0));
+    for (let day = 1; day <= days; day++) {
+        const index = offset + day - 1;
+        cell(`${day}`, day === now.get_day_of_month() ? 'today' : '', index % 7, 1 + Math.floor(index / 7));
+    }
+}
+
 export class DesktopWidgets {
     constructor(settings, phone) {
         this.settings = settings;
@@ -474,22 +494,7 @@ export class DesktopWidgets {
         if (today === this.shownDay)
             return;
         this.shownDay = today;
-        this.month.text = now.format('%B').toUpperCase();
-        this.grid.destroy_all_children();
-        const layout = this.grid.layout_manager;
-        const first = GLib.DateTime.new_local(now.get_year(), now.get_month(), 1, 0, 0, 0);
-        const offset = first.get_day_of_week() % 7;
-        const days = first.add_months(1).add_days(-1).get_day_of_month();
-        // A month over six weeks sets its rows a little closer to fit the card.
-        const size = offset + days > 35 ? 'tight' : '';
-        const cell = (text, style, column, row) => layout.attach(new St.Label({text,
-            style_class: `ersa-widget-cell ${size} ${style}`}), column, row, 1, 1);
-        // Weeks start on Sunday, as in the calendar panel.
-        ['S', 'M', 'T', 'W', 'T', 'F', 'S'].forEach((name, column) => cell(name, 'dim', column, 0));
-        for (let day = 1; day <= days; day++) {
-            const index = offset + day - 1;
-            cell(`${day}`, day === now.get_day_of_month() ? 'today' : '', index % 7, 1 + Math.floor(index / 7));
-        }
+        fillMonth(this.month, this.grid, now);
     }
 
     showBattery() {

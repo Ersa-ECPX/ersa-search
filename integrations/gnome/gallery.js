@@ -8,6 +8,7 @@ import Shell from 'gi://Shell';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {fromKind, parse} from './widgetlang.js';
+import {fillMonth} from './widgets.js';
 
 const WIDTH = 376;
 const EDGE = 8;
@@ -20,7 +21,8 @@ const BUILT_IN = [
     ['clock', {title: 'Clock', accent: true, blocks: [{figure: '{time}'}, {caption: '{date}'}]}],
     ['weather', {title: 'Weather', blocks: [{figure: '24°'}, {caption: 'Where you are'}]}],
     ['events', {title: 'Up next', blocks: [{text: 'Your next event'}, {caption: 'From Calendar'}]}],
-    ['calendar', {title: 'Month', blocks: [{figure: '{yyyy}'}, {caption: '{date}'}]}],
+    // Drawn as the month itself; the blocks are never shown.
+    ['calendar', {title: 'Month', month: true, blocks: [{caption: '{date}'}]}],
     ['battery', {title: 'Battery', blocks: [{figure: '{battery}%'}, {caption: 'This computer and phone'}]}],
 ];
 
@@ -181,6 +183,8 @@ export class WidgetGallery {
     }
 
     face(source) {
+        if (source.month)
+            return this.monthFace(source.title);
         const spec = {...parse(fromKind(source)), done: []};
         const card = new St.Bin({style_class: `ersa-widget-card ${spec.accent ? 'clock' : ''}`,
             width: TILE, height: TILE, reactive: true, track_hover: true, can_focus: true,
@@ -192,6 +196,20 @@ export class WidgetGallery {
         box.add_child(body);
         card.child = box;
         this.desktop.draw(spec, body);
+        return card;
+    }
+
+    monthFace(name) {
+        const card = new St.Bin({style_class: 'ersa-widget-card calendar', width: TILE, height: TILE,
+            reactive: true, track_hover: true, can_focus: true, accessible_name: name});
+        const box = new St.BoxLayout({orientation: vertical, x_align: Clutter.ActorAlign.CENTER,
+            y_align: Clutter.ActorAlign.CENTER});
+        const title = new St.Label({style_class: 'ersa-micro'});
+        const grid = new St.Widget({layout_manager: new Clutter.GridLayout()});
+        box.add_child(title);
+        box.add_child(grid);
+        fillMonth(title, grid, GLib.DateTime.new_now_local());
+        card.child = box;
         return card;
     }
 
