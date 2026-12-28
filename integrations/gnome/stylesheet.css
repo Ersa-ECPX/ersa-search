@@ -103,11 +103,14 @@
 .ersa-heading .button { border-radius: 8px; padding: 1px 12px; font-size: 11px; }
 .ersa-digest { padding: 16px; spacing: 8px; }
 
+/* The edges of the cards behind, under the front one of a stack. */
+.ersa-center .message:second-in-stack { background-color: rgba(255,255,255,0.22) !important; }
+.ersa-center .message:lower-in-stack { background-color: rgba(255,255,255,0.14) !important; }
 /* Notification cards, in the panel and as pop-up banners. */
 .ersa-center .message, #notification-container .notification-banner {
   background-color: rgba(255,255,255,0.07); border-radius: 12px; padding: 16px; }
 #notification-container .notification-banner { background-color: #36363a; border: 1px solid rgba(255,255,255,0.1); border-radius: 16px; width: 340px; margin: 0 8px 8px 0; }
-.ersa-card .message-box { spacing: 16px; padding: 0; margin: 0; }
+.ersa-card .message-box { spacing: 12px; padding: 0; margin: 0; }
 .ersa-card .message-icon { icon-size: 40px; -st-icon-style: regular; margin: 0; }
 .ersa-app-icon { -st-icon-style: regular; }
 .ersa-card .message-content { margin: 0; spacing: 4px; }
@@ -115,11 +118,11 @@
 .ersa-card .message-body { font-size: 13px; color: rgba(255,255,255,0.65); }
 .ersa-card .message-close-button { width: 20px; height: 20px; padding: 0; }
 .ersa-card .message-close-button StIcon { icon-size: 12px; }
-.ersa-split { spacing: 12px; }
-.ersa-side { width: 72px; }
+.ersa-split { spacing: 8px; }
+.ersa-side { width: 88px; }
 .ersa-divider { background-color: rgba(255,255,255,0.14); }
 .ersa-card .notification-buttons-bin { spacing: 0; padding: 0; }
-.ersa-card .ersa-side .notification-button { border-radius: 8px; padding: 0 8px; margin: 0; height: 28px; min-height: 28px;
+.ersa-card .ersa-side .notification-button { border-radius: 8px; padding: 0 4px; margin: 0; height: 28px; min-height: 28px;
   font-size: 12px; font-weight: bold; background-color: transparent; color: rgba(255,255,255,0.85); }
 .ersa-card .ersa-side .notification-button:hover, .ersa-card .ersa-side .notification-button:focus { background-color: rgba(255,255,255,0.14); }
 

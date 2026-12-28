@@ -121,6 +121,9 @@ fn main() -> glib::ExitCode {
     }
     adw::init().expect("libadwaita initialization failed");
     let background = std::env::args().nth(1).as_deref() == Some("--background");
+    if background {
+        std::thread::spawn(download_chosen_at_setup);
+    }
     let app = adw::Application::builder()
         .application_id("dev.ersa.search")
         .build();
@@ -1398,6 +1401,37 @@ fn answer(state: &Rc<UiState>, text: &str, proposal: Option<SystemAction>) {
         state.assistant.append(&button);
     }
     state.assistant.set_visible(true);
+}
+
+/// Initial setup cannot download the model itself: it runs before the account
+/// has a session. It leaves a note, which the first sign-in acts on.
+fn download_chosen_at_setup() {
+    let note = glib::user_config_dir().join("ersa-search/download-model");
+    // The setup session is not the account the note is for.
+    let user = glib::user_name();
+    if !note.is_file() || user.to_string_lossy().starts_with("gnome-initial-setup") {
+        return;
+    }
+    let asked = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE).and_then(|bus| {
+        bus.call_sync(
+            Some(service::NAME),
+            service::PATH,
+            service::PROVIDER,
+            "Run",
+            Some(&("model",).to_variant()),
+            None,
+            gio::DBusCallFlags::NONE,
+            30_000,
+            gio::Cancellable::NONE,
+        )
+    });
+    match asked {
+        Ok(_) => {
+            let _ = std::fs::remove_file(note);
+        }
+        // Tried again at the next sign-in.
+        Err(error) => eprintln!("Ersa Intelligence: {error}"),
+    }
 }
 
 /// What is wanted of a request such as "make me a widget for the time in Tokyo".

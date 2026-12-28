@@ -144,12 +144,12 @@ export class NotificationCenter {
             Gio.Subprocess.new(['gnome-control-center', 'notifications'], Gio.SubprocessFlags.NONE);
         }));
         const fold = this.fold = button('Show or hide the month', 'chevron-up', () => {
-            this.month.visible = !this.month.visible;
-            fold.child.gicon = icon(this.month.visible ? 'chevron-up' : 'chevron-down');
+            this.fit(!this.month.visible);
+            this.settle();
         });
         below.add_child(fold);
         card.add_child(header);
-        const tiles = new St.BoxLayout({style_class: 'ersa-tiles'});
+        const tiles = this.tiles = new St.BoxLayout({style_class: 'ersa-tiles'});
         tiles.layout_manager.homogeneous = true;
         this.weather = new WeatherSection(flags, () => this.close());
         tiles.add_child(this.weather.actor);
@@ -162,7 +162,7 @@ export class NotificationCenter {
 
         this.source = new Calendar.DBusEventSource();
         this.agenda = new St.BoxLayout({orientation: vertical, style_class: 'ersa-agenda', x_expand: true});
-        const scroll = new St.ScrollView({style_class: 'ersa-agenda-scroll', child: this.agenda,
+        const scroll = this.today = new St.ScrollView({style_class: 'ersa-agenda-scroll', child: this.agenda,
             overlay_scrollbars: true});
         card.add_child(scroll);
         this.month = new St.BoxLayout({orientation: vertical, style_class: 'ersa-section ersa-month'});
@@ -183,7 +183,7 @@ export class NotificationCenter {
         card.add_child(heading);
         this.summary = new Summary();
         card.add_child(this.summary.actor);
-        const list = new Calendar.CalendarMessageList();
+        const list = this.list = new Calendar.CalendarMessageList();
         list.setCaptureContainer(this.actor);
         card.add_child(list);
         // Clear sits in the heading; the list itself is hidden while it is empty.
@@ -296,21 +296,42 @@ export class NotificationCenter {
         this.bottom = Main.layoutManager.panelBox.y - GAP;
         this.top = monitor.y + GAP;
         this.actor.set_position(monitor.x + monitor.width - WIDTH - GAP, 0);
+        // The month opens with the panel only if nothing has to make way for it.
+        this.fit(true, false);
         reveal(this.actor);
         // No pop-ups behind the open panel.
         Main.messageTray.bannerBlocked = true;
         this.settle();
     }
 
-    settle() {
-        // On a short screen the month makes way; the arrow brings it back.
-        if (this.bottom && this.month.visible && this.actor.height > this.bottom - this.top) {
-            this.month.visible = false;
-            this.fold.child.gicon = icon('chevron-down');
-            return;
+    // Shows or hides the month within the room there is. Asked for with the
+    // arrow, the weather tiles, then today, make way and the notifications
+    // shrink to a scrolling list; otherwise a month that does not fit is left out.
+    fit(month, asked = true) {
+        const room = this.bottom - this.top;
+        const height = () => this.actor.get_preferred_height(WIDTH)[1];
+        this.month.visible = month;
+        this.tiles.visible = this.today.visible = true;
+        this.list.style = null;
+        if (month && height() > room) {
+            if (asked) {
+                this.tiles.visible = false;
+                this.today.visible = height() <= room;
+                const excess = height() - room;
+                if (excess > 0) {
+                    const tall = this.list.get_preferred_height(WIDTH)[1];
+                    this.list.style = `max-height: ${Math.max(96, tall - excess)}px;`;
+                }
+            } else {
+                this.month.visible = false;
+            }
         }
+        this.fold.child.gicon = icon(this.month.visible ? 'chevron-up' : 'chevron-down');
+    }
+
+    settle() {
         if (this.bottom)
-            this.actor.y = Math.round(this.bottom - this.actor.height);
+            this.actor.y = Math.round(Math.max(this.top, this.bottom - this.actor.height));
     }
 
     close() {
