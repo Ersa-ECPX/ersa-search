@@ -144,7 +144,8 @@ export class NotificationCenter {
             Gio.Subprocess.new(['gnome-control-center', 'notifications'], Gio.SubprocessFlags.NONE);
         }));
         const fold = this.fold = button('Show or hide the month', 'chevron-up', () => {
-            this.fit(!this.month.visible);
+            this.asked = !this.month.visible;
+            this.fit(this.asked);
             this.settle();
         });
         below.add_child(fold);
@@ -297,6 +298,7 @@ export class NotificationCenter {
         this.top = monitor.y + GAP;
         this.actor.set_position(monitor.x + monitor.width - WIDTH - GAP, 0);
         // The month opens with the panel only if nothing has to make way for it.
+        this.asked = false;
         this.fit(true, false);
         reveal(this.actor);
         // No pop-ups behind the open panel.
@@ -312,31 +314,49 @@ export class NotificationCenter {
         const height = () => this.actor.get_preferred_height(WIDTH)[1];
         this.month.visible = month;
         this.tiles.visible = this.today.visible = true;
-        this.list.style = null;
+        this.list.style = this.today.style = null;
         if (month && height() > room) {
             if (asked) {
                 this.tiles.visible = false;
                 this.today.visible = height() <= room;
-                const excess = height() - room;
-                if (excess > 0) {
-                    const tall = this.list.get_preferred_height(WIDTH)[1];
-                    this.list.style = `max-height: ${Math.max(96, tall - excess)}px;`;
-                }
             } else {
                 this.month.visible = false;
+            }
+        }
+        // Whatever is still too tall scrolls instead: events first.
+        for (const part of [this.today, this.list]) {
+            const excess = height() - room;
+            if (excess > 0 && part.visible) {
+                const tall = part.get_preferred_height(WIDTH)[1];
+                part.style = `max-height: ${Math.max(96, tall - excess)}px;`;
             }
         }
         this.fold.child.gicon = icon(this.month.visible ? 'chevron-up' : 'chevron-down');
     }
 
+    // Events, the weather and notifications arrive after the panel has opened,
+    // so what made way for the month is worked out again when it outgrows.
     settle() {
-        if (this.bottom)
-            this.actor.y = Math.round(Math.max(this.top, this.bottom - this.actor.height));
+        if (!this.bottom)
+            return;
+        if (!this.refit && this.actor.height > this.bottom - this.top) {
+            // Not while the panel is being laid out.
+            this.refit = GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+                this.fit(this.month.visible, this.asked);
+                this.refit = 0;
+                this.actor.y = Math.round(Math.max(this.top, this.bottom - this.actor.height));
+                return GLib.SOURCE_REMOVE;
+            });
+        }
+        this.actor.y = Math.round(Math.max(this.top, this.bottom - this.actor.height));
     }
 
     close() {
         if (!shown(this.actor))
             return;
+        if (this.refit)
+            GLib.source_remove(this.refit);
+        this.refit = 0;
         conceal(this.actor);
         this.summary.reset();
         Main.messageTray.bannerBlocked = false;
