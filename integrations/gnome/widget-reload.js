@@ -1,6 +1,7 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import St from 'gi://St';
+import * as chat from './chat.js';
 import * as widgets from './widgets.js';
 import * as cards from './widget-cards.js';
 import * as dialog from './widget-dialog.js';
@@ -13,7 +14,7 @@ import * as weather from './weather.js';
 // Shell disables the extension while locked, then enables it again in the
 // same process. Keep the most recent modules instead of reverting to the
 // original static imports on every unlock.
-let latest = {widgets, cards, registry, gallery, faces, widgetlang, weather, dialog};
+let latest = {chat, widgets, cards, registry, gallery, faces, widgetlang, weather, dialog};
 let previousFiles = null;
 
 // GJS caches ES modules by URI. Only the extension's own widget modules are
@@ -25,7 +26,7 @@ export class WidgetReload {
         this.modules = latest;
         this.files = new Map([
             ['widgets.js', 'widgets'], ['widget-cards.js', 'cards'], ['widget-registry.js', 'registry'],
-            ['widget-dialog.js', 'dialog'],
+            ['widget-dialog.js', 'dialog'], ['chat.js', 'chat'],
             ['gallery.js', 'gallery'], ['faces.js', 'faces'], ['widgetlang.js', 'widgetlang'], ['weather.js', 'weather'],
         ]);
         this.pending = new Set();

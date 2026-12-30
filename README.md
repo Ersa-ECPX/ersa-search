@@ -156,6 +156,16 @@ voice, set `ERSA_PIPER_MODEL` to an ONNX file with its adjacent .onnx.json
 configuration. `ERSA_PIPER_CLI` can point to a compatible Piper executable.
 Run `./scripts/setup-piper.sh` to refresh the installed service without downloading an existing voice. Tap the microphone again to stop speaking. Typed requests remain silent.
 
+In the GNOME chat panel, tap the microphone to see the input level. Pause for
+1.2 seconds after speaking or tap again to send. Use × to cancel. Chat keeps
+your typed draft and reads the reply aloud with Piper.
+
+To use the same English voice in other applications, run
+`python3 scripts/setup-accessibility.py` on a host with
+Speech Dispatcher and PipeWire. On Ersa Compute Platform, run
+`ersa-setup-accessibility`. The setup downloads Piper if needed. Select the **ersa** output module in your
+screen reader or test with `spd-say -w -o ersa "Hello"`. The module supports
+rate and volume controls. Ersa Intelligence can be off for this use.
 
 ## Summarize a selection in place
 

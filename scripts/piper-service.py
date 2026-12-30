@@ -28,12 +28,19 @@ def serve():
                 connection.settimeout(10)
                 try:
                     with connection.makefile("rb") as source:
-                        data = source.read(MAX_TEXT + 1)
+                        data = source.read(MAX_TEXT + 8)
+                    config = SPEECH
+                    if data.startswith(b"\0"):
+                        rate, data = data[1:].split(b"\n", 1)
+                        speed = max(-100, min(100, int(rate)))
+                        config = SynthesisConfig(
+                            sentence_silence=0.18, length_scale=2 ** (-speed / 100)
+                        )
                     if not data or len(data) > MAX_TEXT:
                         continue
                     audio = io.BytesIO()
                     with wave.open(audio, "wb") as wav:
-                        voice.synthesize_wav(data.decode("utf-8"), wav, syn_config=SPEECH)
+                        voice.synthesize_wav(data.decode("utf-8"), wav, syn_config=config)
                     connection.sendall(audio.getbuffer())
                 except (OSError, ValueError, RuntimeError, TypeError, wave.Error) as error:
                     print(f"Speech request failed: {type(error).__name__}", file=sys.stderr)

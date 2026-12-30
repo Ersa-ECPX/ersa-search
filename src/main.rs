@@ -103,7 +103,8 @@ fn main() -> glib::ExitCode {
         Some("--service") => return service::run(),
         Some("--intelligence") => return manager::run(),
         Some("--mcp") => return tools::serve_mcp(),
-        Some("--listen") => return voice_command(|stop| voice::listen(stop).map(Some)),
+        Some("--listen") => return voice_command(|stop| voice::listen(stop, false).map(Some)),
+        Some("--listen-chat") => return voice_command(|stop| voice::listen(stop, true).map(Some)),
         Some("--say") => {
             let mut text = String::new();
             let _ = std::io::stdin().read_line(&mut text);

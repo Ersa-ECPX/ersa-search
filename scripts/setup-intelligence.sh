@@ -7,6 +7,7 @@ export PATH="$HOME/.local/bin:$PATH"
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 case "${1:-all}" in
     disable)
+        if [ -f "$data/accessibility.enabled" ]; then exit 0; fi
         if [ -f "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/ersa-piper.socket" ]; then
             systemctl --user disable --now ersa-piper.socket
             systemctl --user stop ersa-piper.service

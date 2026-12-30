@@ -109,15 +109,21 @@ impl Drop for Recording {
 }
 
 /// Records one utterance for the desktop and returns its words. `stop` ends the recording early.
-pub fn listen(stop: &std::sync::atomic::AtomicBool) -> Result<String, &'static str> {
+pub fn listen(stop: &std::sync::atomic::AtomicBool, meter: bool) -> Result<String, &'static str> {
     let mut session = Recording::start()?;
     loop {
         std::thread::sleep(Duration::from_millis(60));
-        session.listen();
+        let level = session.listen();
+        if meter {
+            println!("level {level:.4}");
+        }
         let silent = session.last_sound.is_none() && session.started.elapsed().as_secs() >= 8;
         if stop.load(std::sync::atomic::Ordering::Relaxed) || session.done() || silent {
             break;
         }
+    }
+    if meter {
+        println!("transcribing");
     }
     session.transcribe(crate::settings::enabled)
 }

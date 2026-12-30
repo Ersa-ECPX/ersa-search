@@ -35,7 +35,7 @@
                 "for name in music-note skip-back play pause skip-forward arrow; do install -m644 integrations/gnome/icons/ersa-$name-symbolic.svg /app/share/ersa-search/extensions/lock@ersa.dev/icons/; done",
                 "install -d /app/share/ersa-search/icon-theme && cp -r data/icon-theme/. /app/share/ersa-search/icon-theme/",
                 "install -Dm755 -t /app/share/ersa-search/scripts scripts/setup-intelligence.sh scripts/setup-piper.sh",
-                "install -m644 scripts/piper-service.py /app/share/ersa-search/scripts/",
+                "install -m644 scripts/piper-service.py scripts/ersa-speech.py scripts/setup-accessibility.py /app/share/ersa-search/scripts/",
                 "install -Dm644 -t /app/share/ersa-search/systemd data/systemd/ersa-piper.*",
                 "install -Dm644 -t /app/share/ersa-search data/intelligence.page.json data/org.ersa.Intelligence1.service",
                 "install -Dm644 data/dev.ersa.search.desktop /app/share/applications/dev.ersa.search.desktop",

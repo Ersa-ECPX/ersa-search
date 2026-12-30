@@ -288,6 +288,8 @@
   background-color: transparent; border: none; box-shadow: none; }
 .ersa-chat-mic { width: 30px; height: 30px; border-radius: 15px; background-color: #ff595d; }
 .ersa-chat-mic:hover, .ersa-chat-mic:focus { background-color: #ff7073; }
+.ersa-chat-meter { spacing: 3px; font-size: 13px; color: white; }
+.ersa-chat-level { width: 3px; height: 4px; border-radius: 2px; background-color: #ff7073; }
 .ersa-chat-mic.recording { box-shadow: 0 0 0 4px rgba(255,89,93,0.32); }
 .ersa-chat-mic.speaking { box-shadow: 0 0 0 4px rgba(255,255,255,0.24); }
 

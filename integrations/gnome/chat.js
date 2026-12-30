@@ -26,7 +26,7 @@ function wrapped(styleClass, text) {
 
 // Ersa's voice commands: the same TinyASR and Piper as in Ersa Search. Closing
 // their input stops them.
-function voice(option, input, done) {
+function voice(option, input, done, meter) {
     const local = GLib.build_filenamev([GLib.get_home_dir(), '.local/bin/ersa-search']);
     const program = GLib.file_test(local, GLib.FileTest.IS_EXECUTABLE)
         ? local : GLib.find_program_in_path('ersa-search') ?? local;
@@ -41,13 +41,30 @@ function voice(option, input, done) {
     const read = stream => new Gio.DataInputStream({base_stream: stream});
     const out = read(process.get_stdout_pipe());
     const err = read(process.get_stderr_pipe());
-    process.wait_async(null, () => {
-        const [words] = out.read_upto('', 0, null);
-        const [complaint] = err.read_upto('', 0, null);
-        done(process.get_successful() ? (words ?? '').trim() : null,
-            (complaint ?? '').trim().split('\n').pop());
+    let words = '';
+    // Drain the live meter while recording. The final line is the transcript.
+    const readLine = () => out.read_line_async(GLib.PRIORITY_DEFAULT, null, (_, result) => {
+        const [line] = out.read_line_finish_utf8(result);
+        if (line !== null) {
+            if (meter && (line.startsWith('level ') || line === 'transcribing'))
+                meter(line);
+            else
+                words = line;
+            readLine();
+            return;
+        }
+        process.wait_async(null, (_, result) => {
+            process.wait_finish(result);
+            const [complaint] = err.read_upto('', 0, null);
+            done(process.get_successful() ? words.trim() : null,
+                (complaint ?? '').trim().split('\n').pop());
+        });
     });
-    return () => pipe.close(null);
+    readLine();
+    return () => {
+        if (!pipe.is_closed())
+            pipe.close(null);
+    };
 }
 
 export class Chat {
@@ -89,6 +106,19 @@ export class Chat {
             hint_text: 'Message Ersa', y_align: Clutter.ActorAlign.CENTER});
         this.entry.clutter_text.connect('activate', () => this.send());
         bar.add_child(this.entry);
+        this.meter = new St.BoxLayout({style_class: 'ersa-chat-meter', visible: false, x_expand: true});
+        this.status = new St.Label({text: 'Listening…', x_expand: true, y_align: Clutter.ActorAlign.CENTER});
+        this.meter.add_child(this.status);
+        this.bars = Array.from({length: 15}, () => {
+            const bar = new St.Widget({style_class: 'ersa-chat-level', y_align: Clutter.ActorAlign.CENTER});
+            this.meter.add_child(bar);
+            return bar;
+        });
+        const cancelVoice = new St.Button({style_class: 'ersa-chat-round', label: '×',
+            accessible_name: 'Cancel recording', can_focus: true});
+        cancelVoice.connect('clicked', () => this.silence());
+        this.meter.add_child(cancelVoice);
+        bar.add_child(this.meter);
         this.microphone = new St.Icon({gicon: Gio.icon_new_for_string(`${path}/icons/ersa-microphone.svg`), icon_size: 20});
         this.microphone.set_pivot_point(0.5, 0.5);
         this.mic = new St.Button({style_class: 'ersa-chat-mic', child: this.microphone, can_focus: true,
@@ -194,22 +224,34 @@ export class Chat {
         }
         if (this.cancellable)
             return;
-        this.entry.hint_text = 'Listening…';
+        this.entry.hide();
+        this.meter.show();
+        this.status.text = 'Listening…';
+        this.mic.accessible_name = 'Finish recording';
+        this.mic.grab_key_focus();
         this.mic.add_style_class_name('recording');
         const turn = this.turn = {};
-        this.stops.listening = voice('--listen', null, (words, problem) => {
+        this.stops.listening = voice('--listen-chat', null, (words, problem) => {
             // Cleared or closed meanwhile.
             if (turn !== this.turn)
                 return;
-            this.stops.listening = null;
-            this.mic.remove_style_class_name('recording');
-            this.entry.hint_text = 'Message Ersa';
+            this.resetVoice();
             if (!words) {
                 this.entry.hint_text = problem || 'No speech detected';
                 return;
             }
-            this.entry.text = words;
-            this.send(true);
+            this.send(true, words);
+        }, line => {
+            if (turn !== this.turn)
+                return;
+            const processing = line === 'transcribing';
+            if (processing)
+                this.status.text = 'Transcribing…';
+            const level = processing ? 0 : Math.min(1, Number(line.slice(6)) * 18);
+            const phase = GLib.get_monotonic_time() / 100000;
+            this.bars.forEach((bar, i) => {
+                bar.height = 4 + Math.round(20 * level * Math.abs(Math.sin(phase + i)));
+            });
         });
     }
 
@@ -219,12 +261,13 @@ export class Chat {
         this.mic.remove_style_class_name('speaking');
     }
 
-    send(spoken = false) {
-        const text = this.entry.text.trim();
+    send(spoken = false, transcript = null) {
+        const text = transcript ?? this.entry.text.trim();
         // One answer at a time.
         if (!text || this.cancellable)
             return;
-        this.entry.text = '';
+        if (!spoken)
+            this.entry.text = '';
         this.history.push(['user', text]);
         this.say('user', text);
         const answer = this.say('assistant', 'Thinking…');
@@ -264,10 +307,19 @@ export class Chat {
     silence() {
         this.turn = null;
         this.stops.listening?.();
-        this.stops.listening = null;
-        this.mic.remove_style_class_name('recording');
-        this.entry.hint_text = 'Message Ersa';
+        this.resetVoice();
         this.hush();
+    }
+
+    resetVoice() {
+        this.stops.listening = null;
+        this.meter.hide();
+        this.entry.show();
+        this.entry.hint_text = 'Message Ersa';
+        this.mic.accessible_name = 'Talk to Ersa';
+        this.mic.remove_style_class_name('recording');
+        if (this.grab)
+            this.entry.grab_key_focus();
     }
 
     clear() {

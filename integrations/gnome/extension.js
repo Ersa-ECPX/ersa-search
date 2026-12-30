@@ -6,7 +6,6 @@ import St from 'gi://St';
 import {Extension, InjectionManager} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as Mpris from 'resource:///org/gnome/shell/ui/mpris.js';
-import {Chat} from './chat.js';
 import {MediaWidget, transport} from './media.js';
 import {WidgetReload} from './widget-reload.js';
 import {widgetSources} from './widget-sources.js';
@@ -75,7 +74,8 @@ export default class ErsaDock extends Extension {
         this.phone = new Phone();
         this.start = new St.BoxLayout({style_class: 'ersa-start', y_align: center});
         this.ersa = new ErsaMenu(this.path, () => this.openPreferences());
-        this.chat = new Chat(this.path, (...args) => this.intelligence.design(...args));
+        this.widgetReload = new WidgetReload(Gio.File.new_for_path(this.path), modules => this.reloadWidgets(modules));
+        this.chat = new this.widgetReload.modules.chat.Chat(this.path, (...args) => this.intelligence.design(...args));
         this.start.add_child(this.chat.button);
         this.start.add_child(this.ersa.actor);
         this.settings.bind('show-ersa-menu', this.ersa.actor, 'visible', Gio.SettingsBindFlags.DEFAULT);
@@ -149,7 +149,6 @@ export default class ErsaDock extends Extension {
             () => this.widget.actor.visible || this.center.actor.visible || menu.isOpen || this.ersa.menu.isOpen ||
                 popups().some(popup => popup.visible) || this.intelligence?.card.visible || this.gallery?.card.visible || this.chat.card.visible ||
                 [...this.windows].some(window => this.isLauncher(window)) || Main.messageTray._bannerBin.get_n_children() > 0);
-        this.widgetReload = new WidgetReload(Gio.File.new_for_path(this.path), modules => this.reloadWidgets(modules));
         const {widgets, gallery} = this.widgetReload.modules;
         this.registry = new this.widgetReload.modules.registry.WidgetRegistry();
         this.providers = new WidgetProviders(this.settings, this.registry);
@@ -367,6 +366,20 @@ export default class ErsaDock extends Extension {
 
     reloadWidgets(modules) {
         const previous = this.desktop.modules;
+        if (modules.chat !== previous.chat) {
+            const old = this.chat;
+            const index = this.start.get_children().indexOf(old.button);
+            const open = Boolean(old.grab);
+            this.chat = new modules.chat.Chat(this.path, (...args) => this.intelligence.design(...args));
+            this.chat.history = old.history;
+            this.chat.entry.text = old.entry.text;
+            for (const [role, text] of old.history)
+                this.chat.say(role, text);
+            old.destroy();
+            this.start.insert_child_at_index(this.chat.button, index);
+            if (open)
+                this.chat.toggle();
+        }
         if (modules.widgets !== previous.widgets || modules.widgetlang !== previous.widgetlang ||
             modules.cards !== previous.cards || modules.faces !== previous.faces || modules.weather !== previous.weather) {
             const desktop = new modules.widgets.DesktopWidgets(this.settings, this.sources, this.registry, modules);
