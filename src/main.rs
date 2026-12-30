@@ -125,6 +125,7 @@ fn main() -> glib::ExitCode {
     let background = std::env::args().nth(1).as_deref() == Some("--background");
     if background {
         std::thread::spawn(download_chosen_at_setup);
+        std::thread::spawn(setup_accessibility_voice);
     }
     let app = adw::Application::builder()
         .application_id("dev.ersa.search")
@@ -1403,6 +1404,28 @@ fn answer(state: &Rc<UiState>, text: &str, proposal: Option<SystemAction>) {
         state.assistant.append(&button);
     }
     state.assistant.set_visible(true);
+}
+
+/// The voice can be requested independently of Intelligence. Keep the request
+/// for the next sign-in if the download or registration fails.
+fn setup_accessibility_voice() {
+    let request = glib::user_config_dir().join("ersa-search/setup-accessibility");
+    if !request.is_file()
+        || glib::user_name()
+            .to_string_lossy()
+            .starts_with("gnome-initial-setup")
+    {
+        return;
+    }
+    match std::process::Command::new("ersa-setup-accessibility").status() {
+        Ok(status) if status.success() => {
+            if let Err(error) = std::fs::remove_file(request) {
+                eprintln!("Ersa accessibility: {error}");
+            }
+        }
+        Ok(status) => eprintln!("Ersa accessibility setup: {status}"),
+        Err(error) => eprintln!("Ersa accessibility: {error}"),
+    }
 }
 
 /// Initial setup cannot download the model itself: it runs before the account
