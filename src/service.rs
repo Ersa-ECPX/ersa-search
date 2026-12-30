@@ -257,12 +257,18 @@ impl Service {
         if self.busy("model") {
             model_rows.insert(2, bar(format!("Downloading {}", selected.label())));
         }
+        let voice = crate::asr::selected();
+        let mut languages: Vec<_> = crate::asr::LANGUAGES.iter().collect();
+        languages.sort_by_key(|language| language.name);
         let mut voice_rows = vec![
+            json!({"kind": "choice", "id": "voice-language", "title": "Speech language", "value": voice.code,
+                "choices": languages.iter().map(|language| json!([language.code, language.name])).collect::<Vec<_>>(),
+                "sensitive": enabled && idle}),
             download(
-                "whisper",
+                "tinyasr",
                 "Voice input",
-                "Whisper · Base English",
-                settings::ready("whisper"),
+                &format!("TinyASR · {}", voice.name),
+                settings::ready("tinyasr"),
             ),
             download(
                 "piper",
@@ -271,8 +277,8 @@ impl Service {
                 settings::ready("piper"),
             ),
         ];
-        if self.busy("whisper") {
-            voice_rows.insert(1, bar("Downloading Whisper".into()));
+        if self.busy("tinyasr") {
+            voice_rows.insert(2, bar(format!("Downloading {}", voice.name)));
         } else if self.busy("piper") {
             voice_rows.push(bar("Setting up Piper".into()));
         }
@@ -405,6 +411,12 @@ impl Service {
                 self.intelligence.stop();
             }
             "chatgpt-model" => chatgpt::choose(text()?)?,
+            "voice-language" => {
+                if self.busy("tinyasr") {
+                    return Err("Wait for the current download, or cancel it.".into());
+                }
+                crate::asr::choose(text()?)?;
+            }
             "searxng" => {
                 let address = text()?;
                 if !(address.is_empty()
@@ -453,7 +465,7 @@ impl Service {
                 *self.message.borrow_mut() = "Download stopped.".into();
             }
             "model" => self.start("model")?,
-            "whisper" => self.start("whisper")?,
+            "tinyasr" => self.start("tinyasr")?,
             "piper" => self.start("piper")?,
             "delete" => self.start("delete")?,
             "chatgpt-sign-in" => self.sign_in(),

@@ -42,11 +42,24 @@ case "${1:-all}" in
         fi ;;
 esac
 case "${1:-all}" in
-    whisper|all)
-        if [ ! -f "${ERSA_WHISPER_MODEL:-$data/ggml-base.en.bin}" ] && [ ! -f "$HOME/Dev/whisper.cpp/models/ggml-base.en.bin" ]; then
-            curl -q -fL --retry 2 -C - -o "$data/ggml-base.en.bin.part" https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en.bin
-            mv "$data/ggml-base.en.bin.part" "$data/ggml-base.en.bin"
-        fi ;;
+    tinyasr|all)
+        pack="${2:-en-ru-uk}"
+        case "$pack" in
+            ''|*[!a-z-]*) echo 'Invalid TinyASR pack' >&2; exit 1 ;;
+        esac
+        mkdir -p "$data/tinyasr"
+        for model in silero_vad.onnx "$pack.tzf"; do
+            path="$data/tinyasr/$model"
+            if [ -s "$path" ]; then continue; fi
+            url="https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models/$model.gz"
+            curl -q -fL --retry 2 -C - -o "$path.gz.part" "$url"
+            if ! gzip -dc "$path.gz.part" > "$path.tmp"; then
+                rm -f "$path.gz.part" "$path.tmp"
+                exit 1
+            fi
+            mv "$path.tmp" "$path"
+            rm -f "$path.gz.part"
+        done ;;
 esac
 case "${1:-all}" in
     piper|all) "$root/scripts/setup-piper.sh" ;;

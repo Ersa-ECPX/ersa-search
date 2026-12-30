@@ -1,4 +1,5 @@
 mod actions;
+mod asr;
 mod calc;
 mod chatgpt;
 mod client;

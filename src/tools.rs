@@ -73,9 +73,14 @@ pub fn list() -> Vec<(&'static str, &'static str, Value)> {
         ),
         (
             "add_widget",
-            "Add a widget to the desktop. Each block is an object with exactly one key: figure (a big number or time), text, caption (small), list (up to 5 strings) or progress (\"year\" or \"day\"). Live values go in braces: {time} {weekday} {date} {yyyy} {year} {day} {battery} {phone} {time:Asia/Tokyo} {days:2027-02-14} {until:2027-02-14}. A widget cannot fetch data.",
+            "Add a widget to the desktop. Each block is an object with exactly one key: figure (a big number or time), text, caption (small), list (up to 5 strings) or progress (\"year\" or \"day\"). Live values go in braces: {time} {weekday} {date} {yyyy} {year} {day} {battery} {phone} {time:Asia/Tokyo} {days:2027-02-14} {until:2027-02-14}. Optional size: small, wide or large. Optional theme: ocean, paper or night. A widget cannot fetch data.",
             object(
-                json!({"title": {"type": "string"}, "blocks": {"type": "array", "maxItems": 4, "items": {"type": "object"}}}),
+                json!({
+                    "title": {"type": "string"},
+                    "size": {"type": "string", "enum": ["small", "wide", "large"]},
+                    "theme": {"type": "string", "enum": ["ocean", "paper", "night"]},
+                    "blocks": {"type": "array", "maxItems": 4, "items": {"type": "object"}}
+                }),
                 &["title", "blocks"],
             ),
         ),

@@ -34,6 +34,7 @@ export class Phone {
         // The daemon serves the session bus as a user service, the system bus otherwise.
         this.cancellable = new Gio.Cancellable();
         this.buses = new Map();
+        this.listeners = new Set();
         this.watches = [Gio.BusType.SESSION, Gio.BusType.SYSTEM].map(type => Gio.bus_watch_name(type, NAME,
             Gio.BusNameWatcherFlags.NONE,
             bus => {
@@ -53,7 +54,7 @@ export class Phone {
     refresh() {
         const entry = this.buses.values().next().value;
         if (!entry) {
-            this.actor.hide();
+            this.show(null);
             return;
         }
         entry.bus.call(NAME, PATH, `${NAME}.Manager1`, 'GetDevices', null, null, Gio.DBusCallFlags.NONE, 5000,
@@ -71,9 +72,15 @@ export class Phone {
             });
     }
 
+    subscribe(listener) {
+        this.listeners.add(listener);
+        return () => this.listeners.delete(listener);
+    }
+
     show(phone) {
         this.info = phone;
-        this.changed?.();
+        for (const listener of this.listeners)
+            listener(phone);
         this.actor.visible = !!phone;
         if (!phone)
             return;
@@ -99,6 +106,7 @@ export class Phone {
         for (const {bus, subscription} of this.buses.values())
             bus.signal_unsubscribe(subscription);
         this.buses.clear();
+        this.listeners.clear();
         this.actor.destroy();
     }
 }

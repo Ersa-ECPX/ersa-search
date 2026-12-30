@@ -137,10 +137,12 @@ after `ask` and press Enter. Examples include `ask what time is it`,
 Ordinary searches work without a prefix. Exact desktop commands use the
 launcher directly. Model-suggested settings changes require confirmation.
 
-Voice input requires `pw-record`, `whisper-cli`, and the Whisper English
-base model. Set `ERSA_WHISPER_CLI` and `ERSA_WHISPER_MODEL` to override the
-default paths. Ersa checks the local Whisper checkout in `~/Dev/whisper.cpp`
-and the model directory under `~/.local/share/ersa-search`.
+Voice input uses PipeWire's `pw-record` and Telegram's TinyASR locally.
+In **Voice**, select a speech language and download its pack. English is the
+default. Packs are kept in `~/.local/share/ersa-search/tinyasr` and shared
+between languages where possible. The setup script requires `curl` and `gzip`.
+TinyASR transcribes the spoken language. To translate a transcript, ask
+Ersa to translate it using your chosen language model.
 
 Questions use the existing llama service socket, normally `~/.llama/service.sock`. Ersa requests the selected model ID. If needed it starts `llama serve` without changing router settings. The first
 model request loads the chosen model on CPU. Set `ERSA_MODEL`
@@ -237,9 +239,14 @@ stdio server:
 
 ## Desktop widgets
 
-Widgets sit on the wallpaper, on a grid; drag one to move it, right-click to
-remove it. **New Widget…** in the desktop's right-click menu opens the widgets
-panel: click a widget to add it, or drag it onto the desktop. Its **Custom** page
+Widgets sit on the wallpaper on a grid. Drag a widget to move it or drag either
+lower corner to resize it. Right-click to remove it or choose **Size** → **Small**, **Wide** or **Large**. **New Widget…** in the desktop's right-click menu opens the widgets
+panel. Click a built-in to see a live preview in all three sizes, then choose
+**Add to desktop**, or drag it straight onto the desktop. Use **Duplicate Widget**
+and **Edit Widget** from a card's right-click menu to keep separate settings
+for each instance. Search by city or time zone in the clock picker. Calendar
+cards can filter by calendar, and weather cards accept a city and country.
+Its **Custom** page
 makes one from a form, from a description, or from pasted JSON. **Super+E** and
 Ersa Search also take a description, such as
 "make a widget for the time in Tokyo". Widgets can also be written by hand, one
@@ -247,6 +254,58 @@ JSON file each in `~/.config/ersa-search/widgets/`:
 
     {"title": "Year", "accent": false, "blocks": [
       {"figure": "{year}%"}, {"caption": "of {yyyy} gone"}, {"progress": "year"}]}
+
+The extension watches this directory. Add, edit or delete a JSON file to update
+the desktop while the session is running. Use `size` with `small`, `wide` or
+`large`. A size selected on the desktop takes precedence. Block widgets accept
+`theme` with `ocean`, `night` or `paper`. To add another clock, use `face`
+with `clock`, `analog`, `midnight`, `daylight`, `words` or `flip` instead of blocks.
+The optional `timezone` property accepts an IANA identifier such as `Asia/Tokyo`.
+
+    {"title": "Local time", "face": "words", "size": "large"}
+
+**Device Status** reads UPower, BlueZ and the Ersa phone connection. A dash
+means a device is connected but has no battery reading. **Battery** prioritizes
+the computer and phone, falling back to peripherals on a desktop.
+
+**Todos** shows open tasks from CalDAV lists in GNOME Online Accounts.
+Use **Edit Widget** to select one account list. Checking a task completes it
+in the source list. **Focus** pairs a task with a Pomodoro timer. The task
+reader uses Python 3, PyGObject and the Evolution Data Server calendar bindings.
+
+**World clock** shows local time and two cities, with weekday working hours
+from 09:00 to 17:00. **Today** shows the next appointment and the free time
+afterward. **Countdown** supports a named date and an optional progress bar.
+
+The desktop and gallery subscribe to the widget registry. Each definition in
+`integrations/gnome/widget-registry.js` supplies an ID, title, preview and
+factory. The factory returns a `Widget` and can call
+`widget.subscribe(host.sources.clock, update)` to receive live values.
+Destroying the card releases its subscriptions. A runtime registration returns
+a function that removes it from the registry and desktop.
+
+For development, the extension watches its installed directory for changes to
+`widget-registry.js`, `widget-cards.js`, `widgets.js`, `gallery.js`, `faces.js`,
+`widgetlang.js`, `widget-dialog.js`, `weather.js` and `stylesheet.css`. Copy edits there to see them
+live. Changes to the extension entry point, data sources or settings schema
+require a new Shell session.
+
+The **Up next** widget shows the first three ongoing or upcoming events in the
+next 30 days. Right-click **Up next** or **Calendar** and choose **Add Event**
+to create an event in an Evolution Data Server calendar. **Music** follows the
+active MPRIS player or a selected player. A seekable track shows a scrubber.
+**Pomodoro** defaults to 25 minutes of focus and a five-minute break. Its
+deadline survives hiding the card and restarting Shell.
+
+Ersa applications can register data-only widgets on the session bus at
+`org.gnome.Shell`, path `/org/ersa/WidgetProviders`, interface
+`org.ersa.WidgetProvider1`. The sender must own its application name under
+`dev.ersa`, `org.ersa` or `org.openersa`. Call `Register(app, key, json)`
+to add a gallery entry and get its ID, `Publish(app, key, json)` to update
+its blocks, and `Unregister(app, key)` to remove it. The key is a lowercase
+identifier such as `sync-status`. The JSON uses the same title and blocks as
+custom widgets. A disconnected provider leaves its last snapshot offline
+until it registers again.
 
 A block is `figure`, `text`, `caption`, `list` or `progress` (`"year"`, `"day"`
 or a number from 0 to 1). Text may use `{time}`, `{weekday}`, `{date}`,

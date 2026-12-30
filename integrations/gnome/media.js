@@ -35,6 +35,13 @@ function time(microseconds) {
     return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
+export function showCover(art, placeholder, player) {
+    const url = player?.trackCoverUrl;
+    // A quoted URL in a style: nothing in it may end the string.
+    art.style = url ? `background-image: url("${url.replace(/["\\\n]/g, encodeURIComponent)}");` : null;
+    placeholder.visible = !url;
+}
+
 export function transport(parent, name, label, styleClass, action) {
     const button = new St.Button({style_class: `ersa-transport ${styleClass}`, accessible_name: label,
         can_focus: true, y_align: Clutter.ActorAlign.CENTER,
@@ -141,10 +148,7 @@ export class MediaWidget {
         this.title.text = player.trackTitle;
         this.artist.text = player.trackArtists.join(', ');
         this.play.child.gicon = icon(player.status === 'Playing' ? 'pause' : 'play');
-        const url = player.trackCoverUrl;
-        // A quoted URL in a style: nothing in it may end the string.
-        this.art.style = url ? `background-image: url("${url.replace(/["\\\n]/g, encodeURIComponent)}");` : null;
-        this.placeholder.visible = !url;
+        showCover(this.art, this.placeholder, player);
         if (this.actor.visible)
             this.poll();
     }

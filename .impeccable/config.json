@@ -1,0 +1,14 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "inter",
+        "createdAt": "2026-12-29T08:55:43.748Z",
+        "reason": "The user explicitly requested Inter throughout Ersa, including widget dialogs and clock faces, for consistent typography."
+      }
+    ]
+  }
+}

@@ -24,7 +24,7 @@ function wrapped(styleClass, text) {
     return label;
 }
 
-// Ersa's voice commands: the same Whisper and Piper as in Ersa Search. Closing
+// Ersa's voice commands: the same TinyASR and Piper as in Ersa Search. Closing
 // their input stops them.
 function voice(option, input, done) {
     const local = GLib.build_filenamev([GLib.get_home_dir(), '.local/bin/ersa-search']);

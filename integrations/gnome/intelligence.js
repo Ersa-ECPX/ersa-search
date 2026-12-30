@@ -229,8 +229,9 @@ export class Intelligence {
     // A widget already written out, by ChatGPT or another app. It is checked like any other.
     AddAsync([source], invocation) {
         try {
-            const {title, blocks, accent} = JSON.parse(source);
-            this.addWidget({title, blocks, accent});
+            const spec = JSON.parse(source);
+            this.addWidget(spec);
+            const {title} = spec;
             invocation.return_value(new GLib.Variant('(s)', [String(title)]));
         } catch (error) {
             invocation.return_dbus_error('org.ersa.Widgets1.Failed', error.message);

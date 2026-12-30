@@ -110,17 +110,7 @@ pub fn ready(key: &str) -> bool {
     let data = glib::user_data_dir().join("ersa-search");
     match key {
         "model" => models::selected().ready(),
-        "whisper" => std::env::var_os("ERSA_WHISPER_MODEL")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| {
-                let file = data.join("ggml-base.en.bin");
-                if file.is_file() {
-                    file
-                } else {
-                    glib::home_dir().join("Dev/whisper.cpp/models/ggml-base.en.bin")
-                }
-            })
-            .is_file(),
+        "tinyasr" => crate::asr::selected().ready(),
         "piper" => {
             let model = std::env::var_os("ERSA_PIPER_MODEL")
                 .map(PathBuf::from)
@@ -153,7 +143,7 @@ impl Drop for Task {
     }
 }
 
-/// Starts "model" (download the chosen one), "delete" (remove it), "whisper", "piper", "enable" or "disable".
+/// Starts "model" (download the chosen one), "delete" (remove it), "tinyasr", "piper", "enable" or "disable".
 pub fn start(key: &'static str) -> Result<Task, &'static str> {
     let mut command = if key == "delete" {
         let Model::Hub(id) = models::selected() else {
@@ -184,6 +174,9 @@ pub fn start(key: &'static str) -> Result<Task, &'static str> {
     } else {
         let mut command = Command::new("sh");
         command.arg(setup_script()).arg(key);
+        if key == "tinyasr" {
+            command.arg(crate::asr::selected().pack);
+        }
         command
     };
     let child = command

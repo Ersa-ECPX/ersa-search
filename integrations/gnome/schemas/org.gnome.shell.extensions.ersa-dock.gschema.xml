@@ -73,6 +73,46 @@
       <default>true</default>
       <summary>Offer an on-device summary of notifications</summary>
     </key>
+    <key name="desktop-analog" type="b">
+      <default>false</default>
+      <summary>Analog clock on the desktop</summary>
+    </key>
+    <key name="desktop-words" type="b">
+      <default>false</default>
+      <summary>Word clock on the desktop</summary>
+    </key>
+    <key name="desktop-flip" type="b">
+      <default>false</default>
+      <summary>Split-flap date on the desktop</summary>
+    </key>
+    <key name="desktop-music" type="b">
+      <default>false</default>
+      <summary>Music player on the desktop</summary>
+    </key>
+    <key name="enabled-widgets" type="as">
+      <default>[]</default>
+      <summary>Enabled registered widgets without a dedicated desktop setting</summary>
+    </key>
+    <key name="widget-instances" type="s">
+      <default>'{}'</default>
+      <summary>Additional widget instances and per-instance preferences</summary>
+    </key>
+    <key name="widget-timers" type="s">
+      <default>'{}'</default>
+      <summary>Pomodoro deadlines and paused times</summary>
+    </key>
+    <key name="widget-providers" type="s">
+      <default>'{}'</default>
+      <summary>Registered application widgets and their last published snapshot</summary>
+    </key>
+    <key name="desktop-pomodoro" type="b">
+      <default>false</default>
+      <summary>Pomodoro timer on the desktop</summary>
+    </key>
+    <key name="widget-sizes" type="a{s(ii)}">
+      <default>{'events': (2, 1)}</default>
+      <summary>Widget dimensions in grid cells</summary>
+    </key>
     <key name="desktop-clock" type="b">
       <default>true</default>
       <summary>Clock widget on the desktop</summary>
@@ -83,7 +123,7 @@
     </key>
     <key name="desktop-events" type="b">
       <default>true</default>
-      <summary>Widget with the next event</summary>
+      <summary>Widget with the next three events</summary>
     </key>
     <key name="desktop-calendar" type="b">
       <default>true</default>

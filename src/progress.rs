@@ -9,9 +9,6 @@ use serde_json::Value;
 
 use crate::models::{self, Model};
 
-// ggml-base.en.bin, the one voice model setup-intelligence.sh fetches.
-const WHISPER: u64 = 147_964_211;
-
 #[derive(Clone)]
 pub enum Measure {
     /// The new files under a repository's blobs; those already complete are left out.
@@ -36,8 +33,8 @@ impl Measure {
                     .collect();
                 Self::Blobs(cache.join("blobs"), complete)
             }
-            ("whisper", _) => {
-                Self::File(glib::user_data_dir().join("ersa-search/ggml-base.en.bin.part"))
+            ("tinyasr", _) => {
+                Self::File(crate::asr::selected().model().with_extension("tzf.gz.part"))
             }
             _ => Self::Unknown,
         }
@@ -66,8 +63,20 @@ impl Measure {
 
 /// The published size of what `key` downloads. Asks the model's server, so call it off the main thread.
 pub fn expected(key: &str) -> Option<u64> {
-    if key == "whisper" {
-        return Some(WHISPER);
+    if key == "tinyasr" {
+        let name = format!("models/{}.tzf.gz", crate::asr::selected().pack);
+        let reply = Command::new("curl")
+            .args([
+                "-q",
+                "-fsSL",
+                "--max-time",
+                "20",
+                "https://huggingface.co/api/models/TelegramMessenger/TinyASR/tree/main/models",
+            ])
+            .output()
+            .ok()?;
+        let files: Vec<Value> = serde_json::from_slice(&reply.stdout).ok()?;
+        return files.iter().find(|file| file["path"] == name)?["size"].as_u64();
     }
     let ("model", Model::Hub(id)) = (key, models::selected()) else {
         return None;

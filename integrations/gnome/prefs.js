@@ -2,6 +2,7 @@ import Adw from 'gi://Adw';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk';
+import {BUILT_INS} from './widget-registry.js';
 import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 
 export default class ErsaDockPreferences extends ExtensionPreferences {
@@ -52,11 +53,23 @@ export default class ErsaDockPreferences extends ExtensionPreferences {
         toggle('show-day-progress', 'Show how much of the day has passed');
 
         section('Desktop widgets');
-        toggle('desktop-clock', 'Clock');
-        toggle('desktop-weather', 'Weather');
-        toggle('desktop-events', 'Up next');
-        toggle('desktop-calendar', 'Calendar');
-        toggle('desktop-battery', 'Battery');
+        for (const {id, title} of BUILT_INS) {
+            const key = 'desktop-' + id;
+            if (settings.settings_schema.has_key(key)) {
+                toggle(key, title);
+                continue;
+            }
+            const row = new Adw.SwitchRow({title, active: settings.get_strv('enabled-widgets').includes(id)});
+            row.connect('notify::active', () => {
+                const enabled = new Set(settings.get_strv('enabled-widgets'));
+                if (row.active)
+                    enabled.add(id);
+                else
+                    enabled.delete(id);
+                settings.set_strv('enabled-widgets', [...enabled]);
+            });
+            group.add(row);
+        }
         const reset = new Adw.ButtonRow({title: 'Put widgets back in their places'});
         reset.connect('activated', () => settings.reset('widget-positions'));
         group.add(reset);

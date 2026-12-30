@@ -26,6 +26,7 @@
                 "install -Dm755 flatpak/ersa-host /app/libexec/ersa-host",
                 "install -d /app/share/ersa-search/extensions/search@ersa.dev/icons /app/share/ersa-search/extensions/search@ersa.dev/schemas",
                 "install -m644 integrations/gnome/metadata.json integrations/gnome/*.js integrations/gnome/stylesheet.css /app/share/ersa-search/extensions/search@ersa.dev/",
+                "install -m644 integrations/gnome/widget-tasks.py /app/share/ersa-search/extensions/search@ersa.dev/",
                 "install -m644 integrations/gnome/icons/*.svg /app/share/ersa-search/extensions/search@ersa.dev/icons/",
                 "install -m644 integrations/gnome/schemas/*.gschema.xml /app/share/ersa-search/extensions/search@ersa.dev/schemas/",
                 "glib-compile-schemas /app/share/ersa-search/extensions/search@ersa.dev/schemas",

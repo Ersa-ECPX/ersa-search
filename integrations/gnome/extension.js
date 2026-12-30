@@ -8,8 +8,10 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as Mpris from 'resource:///org/gnome/shell/ui/mpris.js';
 import {Chat} from './chat.js';
 import {MediaWidget, transport} from './media.js';
-import {DesktopWidgets} from './widgets.js';
-import {WidgetGallery} from './gallery.js';
+import {WidgetReload} from './widget-reload.js';
+import {widgetSources} from './widget-sources.js';
+import {WidgetTimers} from './widget-timers.js';
+import {WidgetProviders} from './widget-providers.js';
 import {Intelligence} from './intelligence.js';
 import {Dock} from './dock.js';
 import {Visibility} from './visibility.js';
@@ -147,9 +149,17 @@ export default class ErsaDock extends Extension {
             () => this.widget.actor.visible || this.center.actor.visible || menu.isOpen || this.ersa.menu.isOpen ||
                 popups().some(popup => popup.visible) || this.intelligence?.card.visible || this.gallery?.card.visible || this.chat.card.visible ||
                 [...this.windows].some(window => this.isLauncher(window)) || Main.messageTray._bannerBin.get_n_children() > 0);
-        this.desktop = new DesktopWidgets(this.settings, this.phone);
+        this.widgetReload = new WidgetReload(Gio.File.new_for_path(this.path), modules => this.reloadWidgets(modules));
+        const {widgets, gallery} = this.widgetReload.modules;
+        this.registry = new this.widgetReload.modules.registry.WidgetRegistry();
+        this.providers = new WidgetProviders(this.settings, this.registry);
+        this.sources = widgetSources(this.phone);
+        this.sources.timers = new WidgetTimers(this.settings);
+        this.sources.players.publish(this.mpris.players);
+        this.sources.music.publish(this.player ?? null);
+        this.desktop = new widgets.DesktopWidgets(this.settings, this.sources, this.registry, this.widgetReload.modules);
         this.intelligence = new Intelligence(this.settings, spec => this.desktop.create(spec));
-        this.gallery = new WidgetGallery(this.settings, this.desktop, this.intelligence);
+        this.gallery = new gallery.WidgetGallery(this.settings, this.desktop, this.intelligence);
         this.tint.apply();
         // A banner is new each time, so it is coloured as it arrives.
         Main.messageTray._bannerBin.connectObject('child-added', () => this.tint.apply(), this.bar);
@@ -299,6 +309,8 @@ export default class ErsaDock extends Extension {
         this.media.visible = !!this.player;
         this.remember(this.player?._busName ?? '');
         this.widget.update(this.player);
+        this.sources?.players.publish(players);
+        this.sources?.music.publish(this.player ?? null);
         this.wave.update(this.player);
         if (!this.player)
             return;
@@ -353,7 +365,32 @@ export default class ErsaDock extends Extension {
         }
     }
 
+    reloadWidgets(modules) {
+        const previous = this.desktop.modules;
+        if (modules.widgets !== previous.widgets || modules.widgetlang !== previous.widgetlang ||
+            modules.cards !== previous.cards || modules.faces !== previous.faces || modules.weather !== previous.weather) {
+            const desktop = new modules.widgets.DesktopWidgets(this.settings, this.sources, this.registry, modules);
+            this.desktop.destroy();
+            this.desktop = desktop;
+        }
+        this.desktop.modules = modules;
+        if (modules.registry !== previous.registry)
+            this.registry.replaceBuiltIns(modules.registry.BUILT_INS);
+        if (modules.gallery !== previous.gallery) {
+            const open = this.gallery.card.visible;
+            this.gallery.destroy();
+            this.gallery = new modules.gallery.WidgetGallery(this.settings, this.desktop, this.intelligence);
+            if (open)
+                this.gallery.open();
+        } else {
+            this.gallery.setDesktop(this.desktop);
+        }
+        this.tint.apply();
+    }
+
     disable() {
+        this.widgetReload.destroy();
+        this.widgetReload = null;
         GLib.Source.remove(this.timer);
         this.player?.disconnectObject(this.bar);
         this.mpris.disconnectObject(this.bar);
@@ -377,6 +414,11 @@ export default class ErsaDock extends Extension {
         this.gallery = null;
         this.intelligence = null;
         this.desktop = null;
+        this.providers.destroy();
+        this.providers = null;
+        this.sources.timers.destroy();
+        this.sources = null;
+        this.registry = null;
         this.widget.destroy();
         this.center.destroy();
         global.stage.disconnectObject(this.bar);

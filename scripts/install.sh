@@ -8,6 +8,7 @@ if command -v gnome-extensions >/dev/null; then
     install -d "$extension"
     install -d "$extension/icons" "$extension/schemas"
     install -m 644 integrations/gnome/metadata.json integrations/gnome/*.js integrations/gnome/stylesheet.css "$extension/"
+    install -m 644 integrations/gnome/widget-tasks.py "$extension/"
     install -m 644 integrations/gnome/icons/*.svg "$extension/icons/"
     install -m 644 integrations/gnome/schemas/*.gschema.xml "$extension/schemas/"
     glib-compile-schemas "$extension/schemas"

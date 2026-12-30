@@ -1,8 +1,7 @@
 use gtk::prelude::*;
 use std::{
     cell::RefCell,
-    io::{Read, Write},
-    path::PathBuf,
+    io::Read,
     process::{Child, Command, Stdio},
     rc::Rc,
     time::{Duration, Instant},
@@ -14,38 +13,14 @@ struct Recording {
     started: Instant,
     samples: std::fs::File,
     last_sound: Option<Instant>,
-    cli: PathBuf,
-    model: PathBuf,
+    language: &'static crate::asr::Language,
 }
 
 impl Recording {
     fn start() -> Result<Self, &'static str> {
-        let checkout = glib::home_dir().join("Dev/whisper.cpp");
-        let cli = std::env::var_os("ERSA_WHISPER_CLI")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| {
-                let local = checkout.join("build/bin/whisper-cli");
-                if local.is_file() {
-                    local
-                } else {
-                    PathBuf::from("whisper-cli")
-                }
-            });
-        if glib::find_program_in_path(&cli).is_none() {
-            return Err("Install whisper-cli to use voice search");
-        }
-        let model = std::env::var_os("ERSA_WHISPER_MODEL")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| {
-                let installed = glib::user_data_dir().join("ersa-search/ggml-base.en.bin");
-                if installed.is_file() {
-                    installed
-                } else {
-                    checkout.join("models/ggml-base.en.bin")
-                }
-            });
-        if !model.is_file() {
-            return Err("Set ERSA_WHISPER_MODEL to your Whisper model");
+        let language = crate::asr::selected();
+        if !language.ready() {
+            return Err("Download this language in Voice settings");
         }
         let directory = tempfile::tempdir().map_err(|_| "Could not create a recording")?;
         let output = std::fs::File::create(directory.path().join("speech.raw"))
@@ -76,8 +51,7 @@ impl Recording {
             started: Instant::now(),
             samples,
             last_sound: None,
-            cli,
-            model,
+            language,
         })
     }
 
@@ -121,58 +95,7 @@ impl Recording {
         if pcm.len() < 3200 || self.last_sound.is_none() {
             return Err("No speech detected");
         }
-        let length = pcm.len() as u32;
-        let mut wav = std::fs::File::create(self.directory.path().join("speech.wav"))
-            .map_err(|_| "Could not prepare audio")?;
-        let mut header = b"RIFF".to_vec();
-        header.extend((length + 36).to_le_bytes());
-        header.extend(b"WAVEfmt ");
-        header.extend(16u32.to_le_bytes());
-        header.extend(1u16.to_le_bytes());
-        header.extend(1u16.to_le_bytes());
-        header.extend(16000u32.to_le_bytes());
-        header.extend(32000u32.to_le_bytes());
-        header.extend(2u16.to_le_bytes());
-        header.extend(16u16.to_le_bytes());
-        header.extend(b"data");
-        header.extend(length.to_le_bytes());
-        wav.write_all(&header)
-            .and_then(|_| wav.write_all(&pcm))
-            .map_err(|_| "Could not prepare audio")?;
-        let prefix = self.directory.path().join("transcript");
-        let mut whisper = Command::new(&self.cli)
-            .arg("-m")
-            .arg(&self.model)
-            .arg("-f")
-            .arg(self.directory.path().join("speech.wav"))
-            .args(["-l", "en", "-nt", "-otxt", "-of"])
-            .arg(&prefix)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .map_err(|_| "Could not start Whisper")?;
-        let status = loop {
-            if !wanted() {
-                let _ = whisper.kill();
-                let _ = whisper.wait();
-                return Err("Intelligence disabled");
-            }
-            if let Some(status) = whisper.try_wait().map_err(|_| "Whisper failed")? {
-                break status;
-            }
-            std::thread::sleep(Duration::from_millis(50));
-        };
-        if !status.success() {
-            return Err("Whisper could not transcribe the recording");
-        }
-        let text = std::fs::read_to_string(prefix.with_extension("txt"))
-            .map_err(|_| "Could not read the transcript")?;
-        let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
-        if text.is_empty() || text == "[BLANK_AUDIO]" {
-            return Err("No speech detected");
-        }
-        Ok(text)
+        self.language.transcribe(&pcm, wanted)
     }
 }
 
@@ -250,7 +173,9 @@ pub fn connect(
             let mic = mic.clone();
             let original = input.text();
             let submit = submit.clone();
-            let task = gio::spawn_blocking(move || session.transcribe(crate::client::enabled));
+            // The launcher's readiness cache is thread-local. The worker must
+            // check the shared setting, while the UI checks readiness on return.
+            let task = gio::spawn_blocking(move || session.transcribe(crate::settings::enabled));
             glib::spawn_future_local(async move {
                 let result = task.await;
                 mic.set_sensitive(true);

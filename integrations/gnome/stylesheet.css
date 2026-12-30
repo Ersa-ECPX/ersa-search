@@ -229,7 +229,7 @@
 /* Desktop widgets, after the Ersa sites: mineral charcoal, hairlines, a small
    capital heading, large tight figures and amber for the one thing that counts. */
 .ersa-widget-card { background-color: #1b2628; border: 1px solid rgba(238,242,237,0.14);
-  border-radius: 8px; padding: 16px; color: #eef2ed; font-family: "Adwaita Sans"; }
+  border-radius: 8px; padding: 16px; color: #eef2ed; font-family: "Inter"; }
 .ersa-widget-card:hover { border-color: rgba(238,242,237,0.28); }
 .ersa-widget-card.clock { background-color: #e9a34b; border-color: #e9a34b; color: #1b2628; }
 .ersa-widget-slot { border-radius: 8px; border: 2px solid rgba(233,163,75,0.7); background-color: rgba(233,163,75,0.12); }
@@ -241,11 +241,8 @@
 .ersa-desktop .ersa-tile .ersa-figure { font-size: 40px; font-weight: 500; letter-spacing: -2px; }
 .ersa-desktop .ersa-tile.accent .ersa-figure { color: #e9a34b; }
 .ersa-desktop .ersa-tile-title { font-size: 13px; font-weight: 600; }
-.ersa-widget-time { font-size: 48px; font-weight: 500; letter-spacing: -3px; }
-.ersa-widget-cell { width: 20px; height: 17px; padding-top: 3px; font-size: 11px; text-align: center; }
-.ersa-widget-cell.tight { height: 15px; padding-top: 1px; }
-.ersa-widget-cell.dim { color: #9eafaa; }
-.ersa-widget-cell.today { background-color: #e9a34b; color: #1b2628; border-radius: 4px; font-weight: bold; }
+.ersa-widget-time { font-size: 48px; font-weight: 500; letter-spacing: -1.5px; }
+.ersa-widget-heading { font-size: 15px; font-weight: 600; }
 .ersa-desktop .ersa-progress-track, .ersa-gallery .ersa-progress-track { background-color: rgba(238,242,237,0.14); }
 .ersa-desktop .ersa-progress-fill, .ersa-gallery .ersa-progress-fill { background-color: #e9a34b; }
 .ersa-widget-charges { spacing: 12px; }
@@ -299,10 +296,7 @@
 .quick-toggle-menu, #notification-container .notification-banner, .osd-window {
   box-shadow: 0 8px 24px rgba(0,0,0,0.35); }
 
-/* Seven columns of dates need the width the other cards give to padding. */
-.ersa-widget-card.calendar { margin: 0; padding: 12px; }
-.ersa-widget-card.calendar .ersa-micro { margin-bottom: 8px; }
-.ersa-widget-blocks { spacing: 4px; }
+.ersa-widget-blocks { spacing: 6px; }
 .ersa-widget-card.clock .ersa-widget-item, .ersa-widget-card.clock .ersa-widget-note { color: #1b2628; }
 
 /* The widgets panel: the chat's card, with words for tabs. */
@@ -328,3 +322,99 @@
 .ersa-gallery-toggle:checked, .ersa-gallery-add { background-color: -st-accent-color; color: white; }
 .ersa-gallery-add:hover, .ersa-gallery-add:focus { background-color: st-lighten(-st-accent-color, 5%); }
 .ersa-gallery-add:insensitive { background-color: rgba(255,255,255,0.08); color: rgba(255,255,255,0.45); }
+
+/* Shared typography for the extension's own surfaces. */
+.ersa-widget, .ersa-center, .ersa-intel, .ersa-menu, .ersa-media, .ersa-clock,
+.ersa-control, .ersa-chat, .ersa-gallery, .ersa-widget-card { font-family: "Inter"; }
+
+/* Desktop widget surfaces */
+.ersa-widget-card.clock, .ersa-widget-card.analog, .ersa-widget-card.words,
+.ersa-widget-card.flip, .ersa-widget-card.midnight, .ersa-widget-card.daylight { padding: 0; }
+.ersa-widget-card.night { background-color: #161825; }
+.ersa-widget-card.accent { background-color: #e9a34b; color: #1b2628; }
+.ersa-widget-card.paper { background-color: #faf7ee; color: #252a30; }
+.ersa-widget-card.paper .ersa-caption, .ersa-widget-card.paper .ersa-micro,
+.ersa-widget-card.accent .ersa-caption, .ersa-widget-card.accent .ersa-micro { color: #464c53; }
+.ersa-widget-card.ocean { background-color: #194974; }
+.ersa-widget-card.ocean .ersa-caption, .ersa-widget-card.ocean .ersa-micro { color: #d4edff; }
+
+.ersa-widget-card.calendar, .ersa-widget-card.events { padding: 0; }
+
+.ersa-widget-card.music { padding: 0; }
+.ersa-cover { background-color: #263638; background-size: cover; border-radius: 7px; }
+.ersa-music-wide .ersa-cover { margin-left: 15px; border-radius: 4px; }
+.ersa-music-shade { border-radius: 7px; background-gradient-direction: vertical;
+  background-gradient-start: rgba(13,25,28,0.54); background-gradient-end: rgba(13,25,28,0.98); }
+.ersa-music-large .ersa-music-shade { background-gradient-start: rgba(13,25,28,0);
+  background-gradient-end: rgba(13,25,28,0.97); }
+.ersa-music-footer { padding: 12px 16px; spacing: 4px; }
+.ersa-music-panel { spacing: 12px; }
+.ersa-music-slider { height: 16px; -barlevel-height: 3px; -barlevel-active-background-color: #e9a34b;
+  -barlevel-background-color: rgba(238,242,237,0.25); -slider-handle-radius: 4px; color: #e9a34b; }
+.ersa-music-wide .ersa-music-footer { padding: 0 16px 0 0; }
+.ersa-music-large .ersa-music-footer { padding: 24px 16px 16px; }
+.ersa-song { font-size: 16px; font-weight: 600; margin-bottom: 4px; }
+.ersa-music-large .ersa-song { font-size: 18px; }
+.ersa-music-panel .ersa-caption { color: #d3ddda; }
+.ersa-player { spacing: 10px; }
+.ersa-player .ersa-transport { width: 34px; height: 34px; border-radius: 4px; }
+.ersa-player .ersa-transport StIcon { icon-size: 16px; }
+.ersa-player .ersa-transport.main { background-color: #e9a34b; color: #1b2628; }
+.ersa-player .ersa-transport.side { color: #eef2ed; background-color: transparent; }
+.ersa-player .ersa-transport.side:hover { background-color: rgba(238,242,237,0.14); }
+.ersa-player .ersa-transport.main:hover { background-color: #f2b96f; }
+
+.ersa-desktop-weather StIcon { color: #9eafaa; }
+.ersa-desktop-weather.sunny StIcon { color: #e9a34b; }
+.ersa-desktop-weather .ersa-figure { font-weight: 500; letter-spacing: -2px; }
+.ersa-desktop-weather .ersa-tile-title { font-size: 13px; font-weight: 600; }
+
+.ersa-resize-grip { width: 18px; height: 18px; }
+.ersa-widget-card:hover .ersa-resize-grip { background-color: rgba(238,242,237,0.12); border-radius: 4px; }
+.ersa-widget-card:hover .ersa-resize-grip:hover { background-color: rgba(238,242,237,0.35); }
+.ersa-widget-card.clock:hover .ersa-resize-grip { background-color: rgba(27,38,40,0.16); }
+
+
+
+.ersa-widget-dialog { font-family: "Inter"; width: 360px; spacing: 12px; }
+.ersa-widget-options { max-height: 220px; }
+.ersa-pomodoro { spacing: 8px; }
+.ersa-pomodoro-controls { spacing: 6px; }
+.ersa-pomodoro-controls .ersa-gallery-add { background-color: #e9a34b; color: #1b2628; }
+.ersa-pomodoro-controls .ersa-gallery-toggle { padding: 8px; }
+
+.ersa-widget-dialog-title { font-size: 20px; font-weight: 600; letter-spacing: -0.4px; }
+.ersa-zone-current { font-size: 13px; color: #e9a34b; }
+.ersa-zone-results { spacing: 4px; }
+.ersa-zone-choice { border-radius: 6px; padding: 9px 12px; font-size: 14px; }
+.ersa-zone-choice:hover, .ersa-zone-choice:focus { background-color: rgba(238,242,237,0.1); }
+.ersa-zone-choice:checked { background-color: #e9a34b; color: #1b2628; }
+.ersa-zone-time { font-size: 12px; color: #b5c5c1; }
+.ersa-zone-choice:checked .ersa-zone-time { color: #1b2628; }
+.ersa-status-list { spacing: 6px; }
+.ersa-device-row, .ersa-todo-row { spacing: 8px; }
+.ersa-device-name { font-size: 13px; font-weight: 500; }
+.ersa-device-value { font-size: 13px; color: #eef2ed; font-weight: 600; }
+.ersa-device-row StIcon { color: #9eafaa; }
+.ersa-task-check { width: 14px; height: 14px; border: 1px solid #9eafaa; border-radius: 4px; }
+.ersa-task-check:hover, .ersa-task-check:focus { border-color: #e9a34b; }
+.ersa-task-check:checked { background-color: #e9a34b; border-color: #e9a34b; }
+.ersa-world-row { spacing: 8px; }
+.ersa-world-time { font-size: 19px; font-weight: 600; letter-spacing: -0.5px; }
+.ersa-battery-details { spacing: 6px; }
+.ersa-battery-level { font-size: 40px; font-weight: 500; letter-spacing: -1px; }
+.ersa-widget-card.battery .ersa-widget-charge { spacing: 6px; }
+.ersa-widget-card.battery .ersa-battery-details StIcon { color: #9eafaa; }
+
+/* Shell may keep an older label-based calendar alive until the next refresh. */
+.ersa-widget-card.calendar .ersa-widget-cell { width: 20px; height: 18px; font-size: 11px; text-align: center; }
+.ersa-widget-card.calendar .ersa-widget-cell.dim { color: #9eafaa; }
+.ersa-widget-card.calendar .ersa-widget-cell.today { background-color: #e9a34b; color: #1b2628; border-radius: 4px; }
+.ersa-widget-card.calendar .ersa-micro { margin-bottom: 6px; }
+.ersa-widget-card.events .ersa-agenda { padding: 10px 12px; spacing: 4px; }
+.ersa-widget-card.events .ersa-event { spacing: 1px; }
+.ersa-widget-card.events .ersa-event-title { font-size: 13px; font-weight: 600; }
+.ersa-widget-card.events .ersa-caption { font-size: 11px; }
+.ersa-widget-card.events .ersa-today { padding: 14px; }
+.ersa-widget-card.events .ersa-day { font-size: 22px; font-weight: 600; color: #e9a34b; }
+.ersa-widget-card.events .ersa-weekday { font-size: 13px; letter-spacing: 0; }

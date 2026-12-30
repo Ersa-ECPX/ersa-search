@@ -8,8 +8,6 @@ import Shell from 'gi://Shell';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {watchEnabled} from './ersa.js';
-import {fromKind, parse} from './widgetlang.js';
-import {fillMonth} from './widgets.js';
 
 const WIDTH = 376;
 const EDGE = 8;
@@ -17,21 +15,11 @@ const TILE = 168;
 
 const vertical = Clutter.Orientation.VERTICAL;
 
-// The built-in widgets, each drawn here in the widget language as a sample.
-const BUILT_IN = [
-    ['clock', {title: 'Clock', accent: true, blocks: [{figure: '{time}'}, {caption: '{date}'}]}],
-    ['weather', {title: 'Weather', blocks: [{figure: '24°'}, {caption: 'Where you are'}]}],
-    ['events', {title: 'Up next', blocks: [{text: 'Your next event'}, {caption: 'From Calendar'}]}],
-    // Drawn as the month itself; the blocks are never shown.
-    ['calendar', {title: 'Month', month: true, blocks: [{caption: '{date}'}]}],
-    ['battery', {title: 'Battery', blocks: [{figure: '{battery}%'}, {caption: 'This computer and phone'}]}],
-];
-
 const READY_MADE = [
     {title: 'Year', blocks: [{figure: '{year}%'}, {caption: 'of {yyyy} gone'}, {progress: 'year'}]},
-    {title: 'Today', blocks: [{figure: '{day}%'}, {caption: 'of {weekday} gone'}, {progress: 'day'}]},
+    {title: 'Day progress', blocks: [{figure: '{day}%'}, {caption: 'of {weekday} gone'}, {progress: 'day'}]},
     {title: 'New Year', blocks: [{figure: '{days:2027-01-01}'}, {caption: '{until:2027-01-01}'}]},
-    {title: 'Tokyo', blocks: [{figure: '{time:Asia/Tokyo}'}, {caption: '{weekday:Asia/Tokyo}'}]},
+    {title: 'Tokyo', face: 'clock', timezone: 'Asia/Tokyo'},
     {title: 'To do', blocks: [{list: ['Water the plants', 'Reply to mail', 'Stretch']}]},
 ];
 
@@ -75,7 +63,7 @@ function field(hint) {
 export class WidgetGallery {
     constructor(settings, desktop, intelligence) {
         this.settings = settings;
-        this.desktop = desktop;
+        this.setDesktop(desktop);
         this.intelligence = intelligence;
 
         this.card = new St.BoxLayout({style_class: 'ersa-intel ersa-gallery', orientation: vertical,
@@ -97,12 +85,16 @@ export class WidgetGallery {
         this.card.add_child(tabs.row);
         const content = new St.BoxLayout({orientation: vertical});
         this.pages.forEach(page => content.add_child(page));
-        this.card.add_child(new St.ScrollView({child: content, y_expand: true}));
+        this.scroll = new St.ScrollView({child: content, y_expand: true});
+        this.card.add_child(this.scroll);
         tabs.select(0);
 
         this.card.connect('captured-event', (_, event) => this.filter(event));
         Main.layoutManager.addTopChrome(this.card);
-        settings.connectObject('changed', () => this.card.visible && this.fill(), this.card);
+        settings.connectObject('changed', (_, key) => {
+            if (this.card.visible && key === 'widget-instances' && this.selected)
+                this.updatePreview();
+        }, this.card);
 
         // "New Widget" in the desktop's right-click menu.
         this.items = new Set();
@@ -142,6 +134,8 @@ export class WidgetGallery {
         Main.popModal(this.grab);
         this.grab = null;
         this.card.hide();
+        this.preview.destroy_all_children();
+        this.tiles.destroy_all_children();
     }
 
     filter(event) {
@@ -160,67 +154,92 @@ export class WidgetGallery {
 
     galleryPage() {
         const page = new St.BoxLayout({orientation: vertical, style_class: 'ersa-gallery-page'});
-        page.add_child(label('ersa-caption', 'Click to add, or drag onto the desktop. Right click a widget to remove it.'));
+        this.previewPanel = new St.BoxLayout({orientation: vertical, style_class: 'ersa-gallery-form', visible: false});
+        this.preview = new St.Bin({x_align: Clutter.ActorAlign.CENTER});
+        this.previewPanel.add_child(this.preview);
+        const sizes = pivot('sub', ['Small', 'Wide', 'Large'], index => {
+            this.previewSize = [[1, 1], [2, 1], [2, 2]][index];
+            this.updatePreview();
+        });
+        this.sizes = sizes;
+        this.previewPanel.add_child(sizes.row);
+        this.previewPanel.add_child(button('Add to desktop', 'ersa-gallery-add', () => {
+            if (this.selected) {
+                this.desktop.addInstance(this.selected, this.previewSize);
+                this.close();
+            }
+        }));
+        page.add_child(this.previewPanel);
+        this.hint = label('ersa-caption', 'Choose a widget to preview it, or drag it onto the desktop.');
+        page.add_child(this.hint);
         this.tiles = new St.Widget({style_class: 'ersa-gallery-tiles',
             layout_manager: new Clutter.GridLayout({column_spacing: 8, row_spacing: 8})});
         page.add_child(this.tiles);
         return page;
     }
 
-    // Built-in widgets already on the desktop are dimmed.
+    setDesktop(desktop) {
+        if (this.desktop?.registry === desktop.registry) {
+            this.desktop = desktop;
+            if (this.card.visible)
+                this.fill();
+            return;
+        }
+        this.unsubscribeRegistry?.();
+        this.desktop = desktop;
+        this.unsubscribeRegistry = desktop.registry.subscribe(definitions => {
+            this.definitions = definitions;
+            if (this.card?.visible)
+                this.fill();
+        });
+    }
+
+    updatePreview() {
+        this.preview.destroy_all_children();
+        if (!this.selected)
+            return;
+        this.preview.child = this.desktop.previewWidget(this.selected, this.previewSize);
+    }
+
+    selectWidget(id) {
+        this.selected = id;
+        this.previewPanel.show();
+        this.hint.hide();
+        this.sizes.select(['events', 'world', 'today'].includes(id) ? 1 : 0);
+        this.scroll.vscroll?.adjustment?.set_value(0);
+    }
+
+    // The gallery keeps templates available for additional instances.
     fill() {
         this.drop();
         this.tiles.destroy_all_children();
+        this.previewPanel.hide();
+        this.preview.destroy_all_children();
+        this.selected = null;
+        this.hint.show();
         const entries = [
-            ...BUILT_IN.map(([kind, spec]) => ({spec, added: this.settings.get_boolean(`desktop-${kind}`),
-                add: () => {
-                    this.settings.set_boolean(`desktop-${kind}`, true);
-                    return kind;
-                }})),
-            ...READY_MADE.map(spec => ({spec, added: false, add: () => `made-${this.desktop.create(spec)}`})),
+            ...this.definitions.filter(({id}) => !['pomodoro', 'focus'].includes(id) || this.desktop.sources.timers)
+                .map(({id, title, preview}) => ({
+                    spec: {...preview, title, key: id},
+                    add: () => this.desktop.addInstance(id),
+                })),
+            ...READY_MADE.map(spec => ({spec, add: () => `made-${this.desktop.create(spec)}`})),
         ];
         entries.forEach((entry, index) => this.tiles.layout_manager.attach(this.tile(entry),
             index % 2, Math.floor(index / 2), 1, 1));
     }
 
     face(source) {
-        if (source.month)
-            return this.monthFace(source.title);
-        const spec = {...parse(fromKind(source)), done: []};
-        const card = new St.Bin({style_class: `ersa-widget-card ${spec.accent ? 'clock' : ''}`,
-            width: TILE, height: TILE, reactive: true, track_hover: true, can_focus: true,
-            accessible_name: spec.title});
-        const box = new St.BoxLayout({orientation: vertical, x_expand: true, y_expand: true});
-        box.add_child(new St.Label({style_class: 'ersa-micro', text: spec.title.toUpperCase()}));
-        const body = new St.BoxLayout({orientation: vertical, style_class: 'ersa-widget-blocks',
-            x_expand: true, y_expand: true, y_align: Clutter.ActorAlign.END});
-        box.add_child(body);
-        card.child = box;
-        this.desktop.draw(spec, body);
-        return card;
+        if (source.month || (source.key && source.face))
+            return this.desktop.previewWidget(source.key, [1, 1]);
+        const spec = {...this.desktop.parse(source), done: []};
+        const {CustomWidget} = this.desktop.modules.widgets;
+        return new CustomWidget(this.desktop, spec).actor;
     }
 
-    monthFace(name) {
-        const card = new St.Bin({style_class: 'ersa-widget-card calendar', width: TILE, height: TILE,
-            reactive: true, track_hover: true, can_focus: true, accessible_name: name});
-        const box = new St.BoxLayout({orientation: vertical, x_align: Clutter.ActorAlign.CENTER,
-            y_align: Clutter.ActorAlign.CENTER});
-        const title = new St.Label({style_class: 'ersa-micro'});
-        const grid = new St.Widget({layout_manager: new Clutter.GridLayout()});
-        box.add_child(title);
-        box.add_child(grid);
-        fillMonth(title, grid, GLib.DateTime.new_now_local());
-        card.child = box;
-        return card;
-    }
-
-    tile({spec, added, add}) {
+    tile({spec, add}) {
         const card = this.face(spec);
-        if (added) {
-            card.opacity = 96;
-            card.reactive = card.can_focus = false;
-            return card;
-        }
+        const select = () => spec.key ? this.selectWidget(spec.key) : add();
         card.connect('captured-event', (_, event) => {
             const type = event.type();
             if (type === Clutter.EventType.BUTTON_PRESS && event.get_button() === Clutter.BUTTON_PRIMARY) {
@@ -234,12 +253,12 @@ export class WidgetGallery {
                 this.drop();
                 // Let go over the panel, a carried widget is put back.
                 if (!carried)
-                    add();
+                    select();
                 else if (!this.over(x, y))
                     this.desktop.place(add(), x - TILE / 2, y - TILE / 2);
             } else if (type === Clutter.EventType.KEY_PRESS &&
                 [Clutter.KEY_Return, Clutter.KEY_space].includes(event.get_key_symbol())) {
-                add();
+                select();
             } else {
                 return Clutter.EVENT_PROPAGATE;
             }
@@ -266,7 +285,7 @@ export class WidgetGallery {
         if (this.over(x, y))
             this.desktop.slot.hide();
         else
-            this.desktop.hover(x - TILE / 2, y - TILE / 2);
+            this.desktop.hover(x - TILE / 2, y - TILE / 2, spec);
     }
 
     drop() {
@@ -323,7 +342,7 @@ export class WidgetGallery {
             });
         }));
         code.add_child(label('ersa-caption',
-            'Blocks: figure, text, caption, list, progress. Text can hold {time}, {date}, {year}, {battery} and more.'));
+            'Use blocks or a clock face. Set size to small, wide or large and theme to ocean, paper or night.'));
 
         const add = button('Add to desktop', 'ersa-gallery-add', () => {
             if (chosen === 1) {
@@ -374,7 +393,7 @@ export class WidgetGallery {
                 return;
             try {
                 const source = written();
-                made = parse(fromKind(source));
+                made = this.desktop.parse(source);
                 preview.child = this.face(source);
             } catch (error) {
                 status.text = error.message;
@@ -412,6 +431,7 @@ export class WidgetGallery {
     }
 
     destroy() {
+        this.unsubscribeRegistry();
         this.watch.cancel();
         this.close();
         const items = this.items;

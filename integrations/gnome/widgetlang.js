@@ -5,8 +5,22 @@
 //   {"title": "Year", "accent": false, "blocks": [
 //     {"figure": "{year}%"}, {"caption": "of {yyyy} gone"}, {"progress": "year"}]}
 
+import {clocks} from './widget-registry.js';
+
+export const CLOCK_FACES = clocks.map(([id]) => id);
+
 const TEXTS = ['figure', 'text', 'caption'];
 const MOST = 6;
+const SIZES = new Map([['small', [1, 1]], ['wide', [2, 1]], ['large', [2, 2]]]);
+
+export function dimensions(size) {
+    return SIZES.get(size) ?? SIZES.get('small');
+}
+
+function customize(source) {
+    const theme = ['ocean', 'paper', 'night'].includes(source.theme) ? source.theme : 'custom';
+    return {accent: source.accent === true, theme, size: SIZES.has(source.size) ? source.size : 'small'};
+}
 
 function short(value, length) {
     return typeof value === 'string' ? value.slice(0, length) : '';
@@ -17,6 +31,9 @@ export function parse(source) {
     const title = short(source?.title, 40).trim();
     if (!title)
         throw new Error('A widget needs a title.');
+    const options = customize(source);
+    if (CLOCK_FACES.includes(source.face))
+        return {title, face: source.face, timezone: short(source.timezone, 80), ...options};
     if (!Array.isArray(source.blocks) || !source.blocks.length)
         throw new Error('A widget needs at least one block.');
     const blocks = source.blocks.slice(0, MOST).map(block => {
@@ -29,19 +46,38 @@ export function parse(source) {
             return {progress: value};
         throw new Error(`There is no “${kind}” block.`);
     });
-    return {title, accent: source.accent === true, blocks};
+    return {title, ...options, blocks};
+}
+
+// Only subscribe to data used by these blocks. Lists are literal text.
+export function dependencies(blocks) {
+    const sources = new Set();
+    for (const block of blocks) {
+        if (block.progress === 'day' || block.progress === 'year')
+            sources.add('clock');
+        for (const key of TEXTS) {
+            const text = block[key];
+            if (!text)
+                continue;
+            if (/\{(?:battery|phone)\}/.test(text))
+                sources.add('battery');
+            if (/\{(?:time|weekday|date|yyyy|year|day|days|until)(?:[:}])/.test(text))
+                sources.add('clock');
+        }
+    }
+    return sources;
 }
 
 // The simple widgets Ersa makes, said in the language.
 export function fromKind(spec) {
-    const blocks = {
+    const kinds = {
         countdown: () => [{figure: `{days:${spec.date}}`}, {caption: `{until:${spec.date}}`}],
         clock: () => [{figure: `{time:${spec.timezone}}`}, {caption: `{weekday:${spec.timezone}} · ${
             String(spec.timezone).split('/').pop().replace(/_/g, ' ')}`}],
         list: () => [{list: spec.items}],
         note: () => [{text: spec.text || spec.title}],
-    }[spec.kind];
-    return blocks ? {title: spec.title, blocks: blocks()} : spec;
+    };
+    return Object.hasOwn(kinds, spec.kind) ? {...spec, blocks: kinds[spec.kind]()} : spec;
 }
 
 // How far through the year or the day we are, from 0 to 1.
